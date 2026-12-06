@@ -1,0 +1,115 @@
+name: Радар ДПС — iOS
+
+on:
+  push:
+    branches: [radar-ios]
+  workflow_dispatch:
+
+concurrency:
+  group: radar-ios
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode 26+
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E 'Xcode_(2[6-9]|[3-9][0-9])' | grep -vi beta | sort -V | tail -1 || true)
+          [ -z "$XC" ] && XC=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E 'Xcode_(2[6-9]|[3-9][0-9])' | sort -V | tail -1 || true)
+          [ -z "$XC" ] && XC=/Applications/Xcode.app
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -q iphoneos || xcodebuild -downloadPlatform iOS
+
+      - run: brew install xcodegen && xcodegen generate
+
+      - name: Сборка IPA (без подписи)
+        run: |
+          xcodebuild -project RadarDPS.xcodeproj -scheme RadarDPS -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -40 build.log; exit 1; }
+          APP="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/RadarDPS.app"
+          test -d "$APP"
+          codesign --force --sign - "$APP"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" && cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/RadarDPS.ipa" Payload
+          ls -la "$GITHUB_WORKSPACE/RadarDPS.ipa"
+
+      - name: IPA в ветку radar-ios-build
+        run: |
+          cp RadarDPS.ipa "$RUNNER_TEMP/RadarDPS.ipa"
+          git config user.name "build-bot"; git config user.email "build-bot@users.noreply.github.com"
+          git checkout -q --orphan radar-ios-build
+          git rm -rfq --cached . >/dev/null 2>&1 || true
+          cp "$RUNNER_TEMP/RadarDPS.ipa" RadarDPS.ipa
+          echo "${{ github.sha }} run ${{ github.run_number }}" > BUILD.txt
+          git add -f RadarDPS.ipa BUILD.txt
+          git commit -qm "IPA ${{ github.sha }}"
+          git push -qf origin radar-ios-build
+
+      - name: Сборка для симулятора
+        run: |
+          xcodebuild -project RadarDPS.xcodeproj -scheme RadarDPS -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dds" \
+            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
+
+      - name: Скриншоты всех экранов
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]
+          c=c or [x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl location "$UDID" set 61.2540,73.3960 || true
+          APP="$RUNNER_TEMP/dds/Build/Products/Debug-iphonesimulator/RadarDPS.app"
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl privacy "$UDID" grant location-always ru.radardps.app || xcrun simctl privacy "$UDID" grant location ru.radardps.app || true
+          xcrun simctl privacy "$UDID" grant microphone ru.radardps.app || true
+          mkdir -p shots
+          xcrun simctl launch "$UDID" ru.radardps.app -demo map; sleep 25
+          SHOTS="login map drive report types search route nav layers hud near help helpnew helpdetail accept active call chats chat profile car voice invites admin"
+          for s in $SHOTS; do
+            for theme in light dark; do
+              xcrun simctl ui "$UDID" appearance $theme || true
+              xcrun simctl terminate "$UDID" ru.radardps.app 2>/dev/null || true
+              xcrun simctl launch "$UDID" ru.radardps.app -demo "$s" -AppleLanguages "(ru)" -AppleLocale ru_RU
+              sleep 9
+              xcrun simctl io "$UDID" screenshot "shots/${s}-${theme}.png"
+            done
+          done
+          ls shots | wc -l
+
+      - name: Скриншоты в ветку radar-ios-shots
+        if: always()
+        run: |
+          git config user.name "build-bot"; git config user.email "build-bot@users.noreply.github.com"
+          mkdir -p "$RUNNER_TEMP/s"; cp shots/*.png "$RUNNER_TEMP/s/" 2>/dev/null || true
+          git checkout -q --orphan radar-ios-shots
+          git rm -rfq --cached . >/dev/null 2>&1 || true
+          rm -rf shots; mkdir shots; cp "$RUNNER_TEMP/s/"*.png shots/ 2>/dev/null || true
+          git add -f shots
+          git commit -qm "Скриншоты ${{ github.sha }}" || true
+          git push -qf origin radar-ios-shots || true
+
+      - name: Ошибки сборки в ветку radar-ios-log
+        if: failure()
+        run: |
+          [ -f build.log ] || echo "нет build.log" > build.log
+          grep -E "error:" build.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -150 > errors.txt || true
+          tail -60 build.log >> errors.txt
+          git config user.name "build-bot"; git config user.email "build-bot@users.noreply.github.com"
+          git checkout -q --orphan radar-ios-log
+          git rm -rfq --cached . >/dev/null 2>&1 || true
+          git add -f errors.txt; git commit -qm "log ${{ github.sha }}"; git push -qf origin radar-ios-log

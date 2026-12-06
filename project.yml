@@ -1,0 +1,77 @@
+name: RadarDPS
+options:
+  bundleIdPrefix: ru.radardps
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: ru
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    TARGETED_DEVICE_FAMILY: "1"
+    SWIFT_STRICT_CONCURRENCY: minimal
+packages:
+  WebRTC:
+    url: https://github.com/stasel/WebRTC
+    from: "125.0.0"
+targets:
+  RadarDPS:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources:
+      - path: RadarDPS
+        excludes:
+          - "Info.plist"
+          - "Resources/Stickers"
+      - path: RadarDPS/Resources/Stickers
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.radardps.app
+        PRODUCT_NAME: RadarDPS
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: RadarDPS/Info.plist
+        ENABLE_PREVIEWS: YES
+    dependencies:
+      - package: WebRTC
+    info:
+      path: RadarDPS/Info.plist
+      properties:
+        CFBundleDisplayName: Радар ДПС
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: ru
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: AccentColor
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - location
+          - audio
+          - fetch
+        LSApplicationQueriesSchemes:
+          - tg
+          - yandexnavi
+          - comgooglemaps
+        CFBundleURLTypes:
+          - CFBundleURLName: ru.radardps.app
+            CFBundleURLSchemes:
+              - radardps
+        NSLocationWhenInUseUsageDescription: Радар показывает ваше место на карте, предупреждает о постах ДПС впереди и строит маршрут.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Чтобы предупреждать о постах ДПС и камерах, даже когда экран выключен или открыто другое приложение.
+        NSMicrophoneUsageDescription: Микрофон нужен для звонков через Радар и рации в «Авторации».
+        NSCameraUsageDescription: Камера нужна, чтобы сфотографировать машину или ситуацию для заявки о помощи.
+        NSPhotoLibraryUsageDescription: Чтобы прикрепить фото к сообщению или заявке о помощи.
+        NSMotionUsageDescription: Чтобы отмечать ДПС встряхиванием телефона.
