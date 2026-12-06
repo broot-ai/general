@@ -37,6 +37,7 @@ final class AppSettings {
     }
 
     private init() {
+        let d = UserDefaults.standard
         func b(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) as? Bool ?? def }
         osmCams = b("s.osmCams", true)
         hudMirror = b("s.hudMirror", true)

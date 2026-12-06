@@ -136,9 +136,11 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         guard motion.isAccelerometerAvailable, !motion.isAccelerometerActive else { return }
         motion.accelerometerUpdateInterval = 0.08
         motion.startAccelerometerUpdates(to: .main) { [weak self] d, _ in
-            guard let self, let a = d?.acceleration else { return }
+            guard let a = d?.acceleration else { return }
             let g = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
-            if g > 2.6, AppSettings.shared.shake, Date().timeIntervalSince(self.shakeAt) > 6 {
+            guard g > 2.6 else { return }
+            MainActor.assumeIsolated {
+                guard let self, AppSettings.shared.shake, Date().timeIntervalSince(self.shakeAt) > 6 else { return }
                 self.shakeAt = Date()
                 self.onShake?()
             }

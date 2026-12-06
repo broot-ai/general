@@ -370,7 +370,7 @@ final class RadarStore {
         let txt: String
         if let cam = c.cam { txt = close ? nm + (cam.ms.map { ", \($0)" } ?? "") : nm + " через " + Fmt.distVoice(d) + (cam.ms.map { ". Ограничение \($0)" } ?? "") }
         else { txt = close ? nm + " рядом!" : nm + " через " + Fmt.distVoice(d) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (close ? 0.5 : 0.35)) { Speech.shared.say(txt) }
+        Task { @MainActor in try? await Task.sleep(for: .milliseconds(close ? 500 : 350)); Speech.shared.say(txt) }
         AppModel.shared.notify(title: "⚠️ " + nm + (close ? " рядом" : " через " + Fmt.dist(d)), body: sub, id: "alert-" + c.key)
         alertHide?.cancel()
         alertHide = Task { [weak self] in

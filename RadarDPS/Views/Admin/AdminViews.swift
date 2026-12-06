@@ -49,7 +49,9 @@ struct AdminStats: View {
     @State private var d: JSON = [:]
     var body: some View {
         List {
-            let u = d.obj("users") ?? [:], r = d.obj("reports") ?? [:], h = d.obj("help") ?? [:]
+            let u = d.obj("users") ?? [:]
+            let r = d.obj("reports") ?? [:]
+            let h = d.obj("help") ?? [:]
             Section("Пользователи") {
                 grid([("Всего", u.int("total")), ("Зарегистр.", u.int("reg")), ("В группе", u.int("mem")), ("Активны 24ч", u.int("act")), ("Забанены", u.int("ban")), ("Сейчас едут", d.int("live"))])
             }
