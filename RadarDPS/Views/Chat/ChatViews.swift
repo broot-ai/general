@@ -397,7 +397,7 @@ struct MessageView: View {
             } else { Text(msg.t.isEmpty ? "Заявка о помощи" : msg.t) }
         case "bot":
             if let b = msg.bot {
-                Text(.init(b.t)).font(.subheadline)
+                Text(LocalizedStringKey(b.t)).font(.subheadline)
                 ForEach(Array((b.b ?? []).enumerated()), id: \.offset) { _, row in
                     HStack(spacing: 6) {
                         ForEach(row, id: \.self) { btn in
@@ -408,7 +408,7 @@ struct MessageView: View {
                 }
             } else { Text(msg.t) }
         default:
-            Text(.init(msg.t)).font(.body).textSelection(.enabled)
+            Text(LocalizedStringKey(msg.t)).font(.body).textSelection(.enabled)
         }
     }
 }

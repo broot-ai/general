@@ -4,8 +4,8 @@ import UIKit
 
 @MainActor
 enum Demo {
-    static let screen: String? = UserDefaults.standard.string(forKey: "demo")
-    static var on: Bool { screen != nil }
+    nonisolated static let screen: String? = UserDefaults.standard.string(forKey: "demo")
+    nonisolated static var on: Bool { screen != nil }
     static let home = CLLocationCoordinate2D(latitude: 61.2540, longitude: 73.3960)
 
     static var driving: Bool { ["drive", "nav", "hud", "near", "route"].contains(screen ?? "") }

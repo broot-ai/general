@@ -107,8 +107,9 @@ jobs:
         if: failure()
         run: |
           [ -f build.log ] || echo "нет build.log" > build.log
-          grep -E "error:" build.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -150 > errors.txt || true
-          tail -60 build.log >> errors.txt
+          grep -E "^/.*error:" build.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -200 > errors.txt || true
+          echo "-----" >> errors.txt
+          grep -E -A4 "^/.*error:" build.log | sed "s#$GITHUB_WORKSPACE/##" | head -400 >> errors.txt || true
           git config user.name "build-bot"; git config user.email "build-bot@users.noreply.github.com"
           git checkout -q --orphan radar-ios-log
           git rm -rfq --cached . >/dev/null 2>&1 || true

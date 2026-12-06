@@ -108,6 +108,7 @@ enum Haptic {
     }
 }
 
+@MainActor
 final class Tones {
     static let shared = Tones()
     private let engine = AVAudioEngine()
@@ -177,7 +178,7 @@ enum Audio {
     static func activate(record: Bool = false) {
         let s = AVAudioSession.sharedInstance()
         if record {
-            try? s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
+            try? s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP, .duckOthers])
         } else if s.category != .playAndRecord {
             try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
         }

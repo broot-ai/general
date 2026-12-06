@@ -96,7 +96,7 @@ struct AdminStats: View {
 
     private func grid(_ items: [(String, Int?)]) -> some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-            ForEach(items, id: \.0) { it in
+            ForEach(Array(items.enumerated()), id: \.offset) { _, it in
                 VStack(spacing: 2) { Text(it.1.map(String.init) ?? "—").font(.title3.bold()); Text(it.0).font(.caption).foregroundStyle(.secondary) }
             }
         }

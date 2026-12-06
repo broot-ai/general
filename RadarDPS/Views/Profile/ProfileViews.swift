@@ -206,7 +206,8 @@ struct CarEditView: View {
                 } footer: { Text("Фото увидит водитель, которому вы едете помогать, — так он быстрее вас узнает.") }
                 Section("Госномер") {
                     HStack(spacing: 0) {
-                        let (main, reg) = Plate.split(plate)
+                        let parts = Plate.split(plate)
+                        let main = parts.0, reg = parts.1
                         Text(main.isEmpty ? "А000АА" : main).font(.system(size: 26, weight: .bold, design: .monospaced)).foregroundStyle(main.isEmpty ? .secondary : .primary).padding(.horizontal, 12)
                         Divider().frame(height: 36)
                         VStack(spacing: 0) { Text(reg.isEmpty ? "000" : reg).font(.system(size: 18, weight: .bold, design: .monospaced)); Text("RUS").font(.system(size: 8, weight: .bold)) }.padding(.horizontal, 10)
