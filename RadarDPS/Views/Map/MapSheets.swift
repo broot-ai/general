@@ -172,7 +172,10 @@ struct SearchSheet: View {
                 if results.isEmpty == false && !q.isEmpty { results = [] ; chip = nil }
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } } }
-            .onAppear { if !Demo.on { focus = true } else { Task { await runChip("АЗС") } } }
+            .onAppear {
+                if let pq = m.radar.pendingQuery { m.radar.pendingQuery = nil; q = pq; Task { await search(pq) }; return }
+                if !Demo.on { focus = true } else { Task { await runChip("АЗС") } }
+            }
         }
     }
 

@@ -84,6 +84,10 @@ struct ProfileTab: View {
                     Toggle(isOn: $s.compass) { row("safari.fill", .red, "Компас на стоянке", nil) }
                     Toggle(isOn: $s.gestures) { row("hand.draw.fill", .mint, "Жесты на карте", nil) }
                 }
+                Section("Поездки и камера") {
+                    Button { am.profileSheet = "trips" } label: { row("chart.xyaxis.line", .blue, "Поездки и статистика", TripManager.shared.current != nil ? "Идёт поездка" : "\(TripManager.shared.history.count) поездок · \(Int(TripManager.shared.totalKm)) км", chevron: true) }
+                    Button { am.profileSheet = "signs" } label: { row("camera.viewfinder", .indigo, "Распознавание знаков", "Камера включается только здесь", chevron: true) }
+                }
                 Section("Достижения") {
                     Button { am.profileSheet = "medals" } label: {
                         HStack(spacing: 12) {
@@ -136,6 +140,8 @@ struct ProfileTab: View {
                 case "invites": InvitesView()
                 case "admin": AdminView()
                 case "medals": MedalsView()
+                case "trips": TripsView()
+                case "signs": SignScannerView()
                 default: ServerView()
                 }
             }

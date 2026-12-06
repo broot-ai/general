@@ -41,6 +41,7 @@ jobs:
           test -d "$APP"
           for X in "$APP"/Frameworks/*.framework; do codesign --force --sign - "$X"; done
           codesign --force --sign - --entitlements RadarWidgets/RadarWidgets.entitlements "$APP/PlugIns/RadarWidgets.appex"
+          if [ -d "$APP/Watch/RadarWatch.app" ]; then codesign --force --sign - "$APP/Watch/RadarWatch.app"; fi
           codesign --force --sign - --entitlements RadarDPS/RadarDPS.entitlements "$APP"
           mkdir -p "$RUNNER_TEMP/ipa/Payload" && cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
           cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/RadarDPS.ipa" Payload
@@ -83,7 +84,7 @@ jobs:
           xcrun simctl privacy "$UDID" grant microphone ru.radardps.app || true
           mkdir -p shots
           xcrun simctl launch "$UDID" ru.radardps.app -demo map; sleep 25
-          SHOTS="${ONLY:-map}"
+          SHOTS="${ONLY:-map profile trips}"
           [ "$ONLY" = "all" ] && SHOTS="login map drive report types search route nav layers hud near help helpnew helpdetail accept active call chats chat profile car voice invites admin medals"
           for s in $SHOTS; do
             for theme in light dark; do
@@ -95,10 +96,10 @@ jobs:
             done
           done
           xcrun simctl ui "$UDID" appearance dark || true
-          for s in w-small w-medium w-lock w-island-compact w-island-expanded w-island-urgent w-control; do
+          for s in w-splash w-small w-medium w-lock w-island-compact w-island-expanded w-island-urgent w-control; do
             xcrun simctl terminate "$UDID" ru.radardps.app 2>/dev/null || true
             xcrun simctl launch "$UDID" ru.radardps.app -demo "$s"
-            sleep 6
+            if [ "$s" = "w-splash" ]; then sleep 3; else sleep 6; fi
             xcrun simctl io "$UDID" screenshot "shots/${s}.png"
           done
           xcrun simctl terminate "$UDID" ru.radardps.app 2>/dev/null || true

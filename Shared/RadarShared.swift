@@ -13,6 +13,16 @@ enum SharedStore {
         set { defaults.set(newValue, forKey: "alertsOn") }
     }
 
+    static var voiceOn: Bool {
+        get { defaults.object(forKey: "voiceOn") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "voiceOn") }
+    }
+
+    static var focusQuiet: Bool {
+        get { defaults.bool(forKey: "focusQuiet") }
+        set { defaults.set(newValue, forKey: "focusQuiet") }
+    }
+
     static var pendingAction: String? {
         get { defaults.string(forKey: "pendingAction") }
         set { defaults.set(newValue, forKey: "pendingAction") }
@@ -34,13 +44,18 @@ enum SharedStore {
         var limit: Int?
         var items: [Item]
         var updated: Date
+        var tripKm: Double? = nil
+        var tripMin: Double? = nil
+        var tripAlerts: Int? = nil
+        var weather: String? = nil
+        var warning: String? = nil
 
         static let empty = Snapshot(active: false, driving: false, count: 0, street: "", speed: 0, limit: nil, items: [], updated: .distantPast)
         static let sample = Snapshot(active: true, driving: true, count: 7, street: "проспект Ленина", speed: 58, limit: 60,
                                      items: [Item(title: "ДПС", icon: "light.beacon.max.fill", color: 0xFF3B30, dist: 820),
                                              Item(title: "Камера", icon: "camera.fill", color: 0x007AFF, dist: 1900),
                                              Item(title: "ДТП", icon: "car.side.rear.and.collision.and.car.side.front", color: 0xAF52DE, dist: 3400)],
-                                     updated: .now)
+                                     updated: .now, tripKm: 12.4, tripMin: 18, tripAlerts: 3, weather: "−14°, снег", warning: "Снег: скользкая дорога")
     }
 
     static var snapshot: Snapshot {
@@ -76,6 +91,9 @@ struct RadarActivityAttributes: ActivityAttributes {
         var count: Int
         var urgent: Bool
         var eta: Date?
+        var heading: String? = nil
+        var voice: Bool? = nil
+        var trip: String? = nil
     }
     var started: Date
 }
@@ -156,5 +174,53 @@ struct NearestAlertsIntent: AppIntent {
             text = "Рядом отметок: \(s.count). Ближайшие: \(list)."
         }
         return .result(value: text, dialog: IntentDialog(stringLiteral: text))
+    }
+}
+
+private func runInApp(_ action: String) async {
+    SharedStore.pendingAction = action
+    await MainActor.run { NotificationCenter.default.post(name: .radarIntent, object: action) }
+}
+
+struct StartTripIntent: AppIntent {
+    static let title: LocalizedStringResource = "Начать поездку"
+    static let description = IntentDescription("Запускает поездку: Радар следит за дорогой и предупреждает о ДПС")
+    static let openAppWhenRun = true
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        SharedStore.alertsOn = true
+        await runInApp("trip-start")
+        return .result(dialog: "Поездка началась. Хорошей дороги!")
+    }
+}
+
+struct EndTripIntent: AppIntent {
+    static let title: LocalizedStringResource = "Завершить поездку"
+    static let openAppWhenRun = true
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        await runInApp("trip-end")
+        return .result(dialog: "Поездка завершена")
+    }
+}
+
+struct ReportAccidentIntent: AppIntent {
+    static let title: LocalizedStringResource = "Сообщить об аварии"
+    static let description = IntentDescription("Ставит отметку ДТП в вашей точке")
+    static let openAppWhenRun = true
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        await runInApp("accident")
+        return .result(dialog: "Отмечаю ДТП рядом с вами")
+    }
+}
+
+struct VoiceAlertsIntent: SetValueIntent {
+    static let title: LocalizedStringResource = "Голосовые предупреждения"
+    @Parameter(title: "Включены") var value: Bool
+    init() {}
+    init(_ v: Bool) { value = v }
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        SharedStore.voiceOn = value
+        await runInApp(value ? "voice-on" : "voice-off")
+        ControlCenter.shared.reloadAllControls()
+        return .result(dialog: value ? "Голос Милены включён" : "Голос выключен")
     }
 }

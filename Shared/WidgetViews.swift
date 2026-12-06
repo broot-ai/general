@@ -35,6 +35,44 @@ struct StatusView: View {
             }
         case .accessoryInline:
             if let f = e.snap.items.first, fresh { Text("\(f.title) \(distText(f.dist))") } else { Text("Радар: \(e.snap.count) отметок") }
+        case .systemLarge:
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    header
+                    Spacer()
+                    if let km = e.snap.tripKm {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Label("Поездка", systemImage: "car.fill").font(.caption.weight(.semibold))
+                            Text(String(format: "%.1f км", km)).font(.title3.bold())
+                            Text("\(Int(e.snap.tripMin ?? 0)) мин · ⚠️ \(e.snap.tripAlerts ?? 0)").font(.caption2)
+                        }
+                    }
+                }
+                if let w = e.snap.warning {
+                    Label(w, systemImage: "exclamationmark.triangle.fill").font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10).padding(.vertical, 6).background(.white.opacity(0.18), in: .capsule)
+                } else if let w = e.snap.weather {
+                    Label(w, systemImage: "cloud.sun.fill").font(.caption.weight(.semibold))
+                }
+                Divider().overlay(.white.opacity(0.4))
+                if e.snap.items.isEmpty || !fresh {
+                    Spacer()
+                    Text(fresh ? "Рядом отметок нет. Дорога чистая" : "Откройте Радар, чтобы обновить").font(.headline)
+                    Spacer()
+                } else {
+                    ForEach(Array(e.snap.items.prefix(5).enumerated()), id: \.offset) { _, it in
+                        HStack(spacing: 10) {
+                            Image(systemName: it.icon).font(.subheadline.bold()).frame(width: 30, height: 30).background(Color(rgb: it.color), in: .circle)
+                            Text(it.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text(distText(it.dist)).font(.headline.monospacedDigit())
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                if !e.snap.street.isEmpty { Label(e.snap.street, systemImage: "road.lanes").font(.caption).opacity(0.85) }
+            }
+            .foregroundStyle(.white)
         case .systemMedium:
             HStack(alignment: .top, spacing: 14) {
                 header
@@ -98,6 +136,8 @@ struct LockView: View {
                     Label("\(s.speed) км/ч", systemImage: "speedometer")
                     if let l = s.limit { Label("\(l)", systemImage: "exclamationmark.octagon") }
                     Label("\(s.count)", systemImage: "mappin.and.ellipse")
+                    if let h = s.heading { Label(h, systemImage: "location.north.line.fill") }
+                    if let t = s.trip { Label(t, systemImage: "car.fill") }
                 }
                 .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
             }
@@ -150,6 +190,8 @@ struct IslandBottom: View {
         HStack(spacing: 10) {
             Label("\(s.speed) км/ч", systemImage: "speedometer").foregroundStyle(s.limit.map { s.speed > $0 + 5 } == true ? .red : .white)
             if let l = s.limit { Label("огр. \(l)", systemImage: "exclamationmark.octagon") }
+            if let h = s.heading { Label(h, systemImage: "location.north.line.fill") }
+            Image(systemName: s.voice == false ? "speaker.slash.fill" : "speaker.wave.2.fill").accessibilityLabel(s.voice == false ? "Голос выключен" : "Голос включён")
             Spacer()
             Label("\(s.count)", systemImage: "mappin.and.ellipse")
             Button(intent: ReportDPSIntent()) { Label("ДПС", systemImage: "plus") }.tint(Color(rgb: 0xF41A24))

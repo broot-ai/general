@@ -19,6 +19,7 @@ struct MapScreen: View {
             map
             if r.pickMode { pickOverlay }
             else { overlays }
+            VoiceCommandOverlay()
         }
         .sheet(item: $r.selected) { ReportSheet(report: $0).presentationDetents([.height(360), .medium]).presentationBackgroundInteraction(.enabled(upThrough: .height(360))) }
         .sheet(isPresented: $r.showTypes) { TypePicker().presentationDetents([.height(430)]) }
@@ -184,6 +185,7 @@ struct MapScreen: View {
                 VStack(spacing: 8) {
                     if r.nav { NavBanner() } else { topBar }
                     if let a = r.alert { AlertBannerView(a: a).transition(.move(edge: .top).combined(with: .opacity)) }
+                    else if !r.nav, let w = WeatherRoad.shared.warning, w.level >= 2 { RoadWarningChip(w: w).transition(.move(edge: .top).combined(with: .opacity)) }
                     Spacer()
                 }
                 .padding(.horizontal, 12)
@@ -219,7 +221,7 @@ struct MapScreen: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     Text("Куда едем?").foregroundStyle(.secondary)
                     Spacer()
-                    Image(systemName: "mic.fill").foregroundStyle(.secondary)
+                    Color.clear.frame(width: 30)
                 }
                 .font(.body)
                 .padding(.horizontal, 16).frame(height: 50)
@@ -227,6 +229,15 @@ struct MapScreen: View {
             }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .capsule)
+            .overlay(alignment: .trailing) {
+                Button { Haptic.light(); withAnimation(.spring(duration: 0.35)) { VoiceCommands.shared.toggle() } } label: {
+                    Image(systemName: VoiceCommands.shared.listening ? "waveform" : "mic.fill").foregroundStyle(VoiceCommands.shared.listening ? Color.radar : .secondary)
+                        .frame(width: 44, height: 44).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 6)
+                .accessibilityLabel("Голосовая команда")
+            }
             if let w = r.weather, let t = w.t {
                 HStack(spacing: 4) {
                     Image(systemName: weatherIcon(w)).symbolRenderingMode(.multicolor)

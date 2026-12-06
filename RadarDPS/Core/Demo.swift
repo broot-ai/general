@@ -60,6 +60,17 @@ enum Demo {
         case "invites": m.tab = .me; m.profileSheet = "invites"
         case "admin": m.tab = .me; m.profileSheet = "admin"
         case "live": LiveRadar.shared.demoStart()
+        case "trips", "signs":
+            m.tab = .me
+            if TripManager.shared.history.isEmpty {
+                for i in 0..<9 {
+                    let start = Date().addingTimeInterval(-Double(i) * 86400 * 1.4 - 3600)
+                    var t = Trip(start: start, end: start.addingTimeInterval(Double(900 + i * 240)), distance: Double(4200 + (i * 3700) % 21000), maxSpeed: Double(72 + i * 4), from: "проспект Ленина", to: i % 2 == 0 ? "Нефтеюганское шоссе" : "улица 30 лет Победы")
+                    t.alerts = (0..<(i % 4 + 1)).map { TripAlert(id: "d\(i)-\($0)", title: $0 % 2 == 0 ? "ДПС" : "Камера", icon: $0 % 2 == 0 ? "light.beacon.max.fill" : "camera.fill", at: start.addingTimeInterval(Double($0) * 200), dist: 600) }
+                    TripManager.shared.history.append(t)
+                }
+            }
+            m.profileSheet = "trips"
         case "medals":
             m.tab = .me
             for (c, v) in [(Counter.reports, 48.0), (.confirms, 132), (.navDone, 3), (.avoided, 6), (.km, 640), (.cleanKm, 100), (.ether, 31), (.helps, 9), (.days, 12), (.nightDrives, 4)] { Achievements.shared.set(c, atLeast: v) }

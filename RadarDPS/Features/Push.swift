@@ -28,6 +28,7 @@ enum Push {
 
     static func decorate(_ c: UNMutableNotificationContent, id: String) {
         c.categoryIdentifier = category(for: id) ?? ""
+        if SharedStore.focusQuiet, id.hasPrefix("room-") || id.hasPrefix("near-") { c.interruptionLevel = .passive; c.sound = nil }
         if id.hasPrefix("alert-") || id.hasPrefix("call-") || id.hasPrefix("hs-") {
             c.interruptionLevel = .timeSensitive
             c.threadIdentifier = "alerts"

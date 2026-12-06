@@ -108,6 +108,7 @@ final class RadarStore {
     var showTypes = false
     var showSearch = false
     var showLayers = false
+    var pendingQuery: String?
 
     private var alerted: [String: (v: Double, close: Bool, at: Date)] = [:]
     private var passAsk = Set<String>()
@@ -157,10 +158,12 @@ final class RadarStore {
         if f.speed > 4, n.timeIntervalSince(flowAt) > 45 { flowAt = n; Task { await loadFlow(f) } }
         if n.timeIntervalSince(posAt) > 60 { posAt = n; Task { let _: OK? = try? await API.shared.post("/api/me/pos", ["lat": f.coord.latitude, "lon": f.coord.longitude]) } }
         if settings.osmCams, camPos == nil || Geo.dist(camPos!, f.coord) > 6000 || n.timeIntervalSince(camAt) > 600 { camAt = n; camPos = f.coord; Task { await loadCams(f.coord) } }
-        if n.timeIntervalSince(wxAt) > 900 { wxAt = n; Task { await loadWeather(f.coord) } }
+        if n.timeIntervalSince(wxAt) > 900 { wxAt = n; Task { await loadWeather(f.coord); if loc.driving { WeatherRoad.shared.announce() } } }
         if n.timeIntervalSince(lastLoad) > 25, visible == nil { Task { await loadReports(force: true) } }
         AppModel.shared.near.tick()
         LiveRadar.shared.tick(self)
+        TripManager.shared.onFix(f, driving: loc.driving || nav, street: street)
+        WatchLink.shared.sync(self)
         BackgroundGeo.shared.onFix(f, driving: loc.driving, nav: nav)
         Achievements.shared.trackFix(f, limit: limit, driving: loc.driving || nav)
     }
@@ -227,6 +230,7 @@ final class RadarStore {
             Haptic.ok()
             HapticEngine.shared.play(.report)
             Achievements.shared.add(.reports)
+            TripManager.shared.logReport()
             Tones.shared.chime("ok")
             let t = ReportType.of(type)
             AppModel.shared.show(r.merged == true ? "Подтвердили отметку рядом: \(t.name)" : "\(t.name) — отмечено. Спасибо!", icon: "checkmark.circle.fill")
@@ -369,23 +373,25 @@ final class RadarStore {
         withAnimation(.spring(duration: 0.35)) {
             alert = AlertBanner(key: c.key, title: name(c), sub: sub, icon: c.cam != nil ? "camera.fill" : t.icon, color: c.cam != nil ? Color(hex: 0x5856D6) : t.color, cam: c.cam != nil, dist: d)
         }
-        guard SharedStore.alertsOn else { return }
-        Tones.shared.chime(close ? "close" : c.cam != nil ? "cam" : "")
-        let hk: HapticKind = close ? .close : c.cam != nil ? .camera : level > 0 ? .near : .far
-        if !HapticEngine.shared.play(hk) { Haptic.vibrate(times: close ? 2 : level > 0 ? 3 : 1) }
-        Haptic.warn()
-        let nm = name(c)
-        let txt: String
-        if let cam = c.cam { txt = close ? nm + (cam.ms.map { ", \($0)" } ?? "") : nm + " через " + Fmt.distVoice(d) + (cam.ms.map { ". Ограничение \($0)" } ?? "") }
-        else { txt = close ? nm + " рядом!" : nm + " через " + Fmt.distVoice(d) }
-        Task { @MainActor in try? await Task.sleep(for: .milliseconds(close ? 500 : 350)); VoiceEngine.shared.say(txt, priority: close ? .critical : .high) }
-        AppModel.shared.notify(title: "⚠️ " + nm + (close ? " рядом" : " через " + Fmt.dist(d)), body: sub, id: "alert-" + c.key)
-        LiveRadar.shared.urgent(key: c.key + (close ? ":c" : ""), title: nm + (close ? " рядом" : " через " + Fmt.dist(d)), body: sub)
         alertHide?.cancel()
         alertHide = Task { [weak self] in
             try? await Task.sleep(for: .seconds(close ? 9 : 7))
             withAnimation { self?.alert = nil }
         }
+        guard SharedStore.alertsOn else { return }
+        let nm = name(c)
+        Tones.shared.chime(close ? "close" : c.cam != nil ? "cam" : "")
+        let hk: HapticKind = c.rep?.type == "accident" ? .accident : c.rep?.type == "roadwork" ? .danger : close ? .close : c.cam != nil ? .camera : level > 0 ? .near : .far
+        TripManager.shared.logAlert(key: c.key, title: nm, icon: c.cam != nil ? "camera.fill" : t.icon, dist: d)
+        WatchLink.shared.urgent(key: c.key + (close ? ":c" : ""), title: nm, dist: d, icon: c.cam != nil ? "camera.fill" : t.icon, close: close)
+        if !HapticEngine.shared.play(hk) { Haptic.vibrate(times: close ? 2 : level > 0 ? 3 : 1) }
+        Haptic.warn()
+        let txt: String
+        if let cam = c.cam { txt = close ? nm + (cam.ms.map { ", \($0)" } ?? "") : nm + " через " + Fmt.distVoice(d) + (cam.ms.map { ". Ограничение \($0)" } ?? "") }
+        else { txt = MilenaPhrases.alert(nm, dist: d, close: close, speed: (cur?.speed ?? 0) * 3.6, confirms: c.rep?.confirms ?? 0) }
+        Task { @MainActor in try? await Task.sleep(for: .milliseconds(close ? 500 : 350)); VoiceEngine.shared.say(txt, priority: close ? .critical : .high) }
+        AppModel.shared.notify(title: "⚠️ " + nm + (close ? " рядом" : " через " + Fmt.dist(d)), body: sub, id: "alert-" + c.key)
+        LiveRadar.shared.urgent(key: c.key + (close ? ":c" : ""), title: nm + (close ? " рядом" : " через " + Fmt.dist(d)), body: sub)
     }
 
     private func passed(_ c: Cand) {

@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: ru.radardps
   deploymentTarget:
     iOS: "26.0"
+    watchOS: "11.0"
   createIntermediateGroups: true
   developmentLanguage: ru
 settings:
@@ -52,6 +53,7 @@ targets:
     dependencies:
       - package: WebRTC
       - target: RadarWidgets
+      - target: RadarWatch
     info:
       path: RadarDPS/Info.plist
       properties:
@@ -86,9 +88,12 @@ targets:
         NSLocationWhenInUseUsageDescription: Радар показывает ваше место на карте, предупреждает о постах ДПС впереди и строит маршрут.
         NSLocationAlwaysAndWhenInUseUsageDescription: Чтобы предупреждать о постах ДПС и камерах, даже когда экран выключен или открыто другое приложение.
         NSMicrophoneUsageDescription: Микрофон нужен для звонков через Радар и рации в «Авторации».
-        NSCameraUsageDescription: Камера нужна, чтобы сфотографировать машину или ситуацию для заявки о помощи.
+        NSCameraUsageDescription: Камера нужна, чтобы сфотографировать машину или ситуацию для заявки о помощи и, если вы сами включите, распознавать дорожные знаки.
+        NSSpeechRecognitionUsageDescription: Чтобы понимать голосовые команды — например «Отметь ДПС» или «Что впереди».
+        BGTaskSchedulerPermittedIdentifiers:
+          - ru.radardps.app.refresh
         NSPhotoLibraryUsageDescription: Чтобы прикрепить фото к сообщению или заявке о помощи.
-        NSMotionUsageDescription: Чтобы отмечать ДПС встряхиванием телефона.
+        NSMotionUsageDescription: Чтобы отмечать ДПС встряхиванием телефона и понимать, когда вы начали и закончили поездку.
   RadarWidgets:
     type: app-extension
     platform: iOS
@@ -117,3 +122,19 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  RadarWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: RadarWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.radardps.app.watchkitapp
+        PRODUCT_NAME: RadarWatch
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Радар ДПС
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: ru.radardps.app
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: NO
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""

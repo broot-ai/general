@@ -11,6 +11,8 @@ struct RadarWidgetBundle: WidgetBundle {
         AlertsControl()
         ReportControl()
         OpenControl()
+        VoiceControl()
+        TripControl()
     }
 }
 
@@ -35,7 +37,7 @@ struct RadarStatusWidget: Widget {
         }
         .configurationDisplayName("Радар ДПС")
         .description("Ближайшие посты ДПС, камеры и состояние Радара")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -100,5 +102,31 @@ struct OpenControl: ControlWidget {
             ControlWidgetButton(action: OpenRadarIntent()) { Label("Радар ДПС", systemImage: "map.fill") }
         }
         .displayName("Открыть Радар")
+    }
+}
+
+struct VoiceValue: ControlValueProvider {
+    var previewValue: Bool { true }
+    func currentValue() async throws -> Bool { SharedStore.voiceOn }
+}
+
+struct VoiceControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "ru.radardps.app.voice", provider: VoiceValue()) { on in
+            ControlWidgetToggle("Голос Милены", isOn: on, action: VoiceAlertsIntent()) { isOn in
+                Label(isOn ? "Говорит" : "Молчит", systemImage: isOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
+            }
+            .tint(Color(rgb: 0xF41A24))
+        }
+        .displayName("Голос Радара")
+    }
+}
+
+struct TripControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "ru.radardps.app.trip") {
+            ControlWidgetButton(action: StartTripIntent()) { Label("Начать поездку", systemImage: "car.fill") }
+        }
+        .displayName("Начать поездку")
     }
 }

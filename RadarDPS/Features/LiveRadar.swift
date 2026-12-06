@@ -23,14 +23,25 @@ final class LiveRadar {
         set { UserDefaults.standard.set(newValue, forKey: "live.enabled"); if !newValue { end() } }
     }
 
+    func refreshSnapshot(_ r: RadarStore) {
+        guard let f = r.cur ?? r.mapCenter.map({ Fix(coord: $0, speed: 0, course: 0, acc: 0, time: .now) }) else { return }
+        SharedStore.snapshot = snapshot(r, f, nearest(r, f))
+    }
+
+    private func snapshot(_ r: RadarStore, _ f: Fix, _ items: [SharedStore.Item]) -> SharedStore.Snapshot {
+        let trip = TripManager.shared.current
+        return SharedStore.Snapshot(active: true, driving: LocationService.shared.driving, count: items.count, street: r.street,
+                                    speed: Int((f.speed * 3.6).rounded()), limit: r.limit, items: Array(items.prefix(5)), updated: .now,
+                                    tripKm: trip.map { $0.distance / 1000 }, tripMin: trip.map { $0.duration / 60 }, tripAlerts: trip?.alerts.count,
+                                    weather: r.weather.map { WeatherRoad.summary($0) }, warning: WeatherRoad.shared.warning.map { "\($0.title): \($0.detail)" })
+    }
+
     func tick(_ r: RadarStore) {
         guard let f = r.cur, Demo.screen != "live" else { return }
         let items = nearest(r, f)
-        let snap = SharedStore.Snapshot(active: true, driving: LocationService.shared.driving, count: items.count, street: r.street,
-                                        speed: Int((f.speed * 3.6).rounded()), limit: r.limit, items: Array(items.prefix(5)), updated: .now)
         if Date().timeIntervalSince(lastSnap) > 4 {
             lastSnap = .now
-            SharedStore.snapshot = snap
+            SharedStore.snapshot = snapshot(r, f, items)
         }
         if Date().timeIntervalSince(lastWidget) > 300 {
             lastWidget = .now
@@ -73,7 +84,20 @@ final class LiveRadar {
         }
     }
 
+    private func compass(_ d: Double) -> String {
+        let names = ["С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"]
+        return names[Int(((d.truncatingRemainder(dividingBy: 360) + 360 + 22.5) / 45).rounded(.down)) % 8]
+    }
+
     private func state(_ r: RadarStore, _ f: Fix, _ items: [SharedStore.Item]) -> RadarActivityAttributes.ContentState {
+        var st = baseState(r, f, items)
+        st.heading = f.speed > 2 ? compass(f.course) : nil
+        st.voice = AppSettings.shared.voice && SharedStore.voiceOn
+        if let t = TripManager.shared.current { st.trip = String(format: "%.1f км", t.distance / 1000).replacingOccurrences(of: ".", with: ",") }
+        return st
+    }
+
+    private func baseState(_ r: RadarStore, _ f: Fix, _ items: [SharedStore.Item]) -> RadarActivityAttributes.ContentState {
         let sp = Int((f.speed * 3.6).rounded())
         if let a = r.alert, SharedStore.alertsOn {
             let eta = f.speed > 2 ? Date().addingTimeInterval(a.dist / f.speed) : nil
@@ -154,6 +178,12 @@ final class LiveRadar {
         guard m.phase == .ready else { return }
         switch a {
         case "dps": m.tab = .map; Task { await m.radar.report(type: "dps") }
+        case "accident": m.tab = .map; Task { await m.radar.report(type: "accident") }
+        case "trip-start": m.tab = .map; TripManager.shared.begin()
+        case "trip-end": if m.radar.nav { m.radar.stopNav() }; TripManager.shared.finish()
+        case "voice-on": AppSettings.shared.voice = true; SharedStore.voiceOn = true
+        case "voice-off": AppSettings.shared.voice = false; SharedStore.voiceOn = false
+        case "focus": break
         default: m.tab = .map
         }
     }
@@ -179,6 +209,12 @@ struct RadarShortcuts: AppShortcutsProvider {
                     shortTitle: "Выключить оповещения", systemImageName: "bell.slash")
         AppShortcut(intent: ReportDPSIntent(), phrases: ["Отметь ДПС в \(.applicationName)", "Тут ДПС \(.applicationName)"],
                     shortTitle: "Отметить ДПС", systemImageName: "light.beacon.max.fill")
+        AppShortcut(intent: StartTripIntent(), phrases: ["Начни поездку в \(.applicationName)", "Поехали с \(.applicationName)"],
+                    shortTitle: "Начать поездку", systemImageName: "car.fill")
+        AppShortcut(intent: EndTripIntent(), phrases: ["Заверши поездку в \(.applicationName)"],
+                    shortTitle: "Завершить поездку", systemImageName: "flag.checkered")
+        AppShortcut(intent: ReportAccidentIntent(), phrases: ["Сообщи об аварии в \(.applicationName)", "ДТП \(.applicationName)"],
+                    shortTitle: "Сообщить о ДТП", systemImageName: "car.side.rear.and.collision.and.car.side.front")
         AppShortcut(intent: NearestAlertsIntent(), phrases: ["Что впереди в \(.applicationName)", "Есть ли ДПС рядом в \(.applicationName)"],
                     shortTitle: "Что впереди", systemImageName: "binoculars.fill")
     }

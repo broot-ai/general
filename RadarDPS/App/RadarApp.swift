@@ -8,13 +8,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             LiveRadar.shared.observe()
             LiveRadar.shared.endAllStale()
             BackgroundGeo.shared.observe()
+            WatchLink.shared.activate()
+            TripManager.shared.startMotion()
         }
+        BackgroundRefresh.register()
         return true
     }
     func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
         MainActor.assumeIsolated { Push.token(token) }
     }
     func application(_ app: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+    func applicationDidEnterBackground(_ app: UIApplication) {
+        MainActor.assumeIsolated { BackgroundRefresh.schedule() }
+    }
     func applicationWillTerminate(_ app: UIApplication) {
         MainActor.assumeIsolated { LiveRadar.shared.end() }
     }
@@ -31,6 +37,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             else if id.hasPrefix("room-") { m.tab = .chats; m.openRoom = String(id.split(separator: "-")[1]) }
             else if id.hasPrefix("near-") { m.tab = .map; m.near.open = true }
             else if id.hasPrefix("call-") { CallManager.shared.shown = true }
+            else if id == "trip-offer" { m.tab = .map; TripManager.shared.begin() }
         }
     }
 }
@@ -42,7 +49,9 @@ struct RadarApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let s = Demo.screen, s.hasPrefix("w-") {
+            if Demo.screen == "w-splash" {
+                SplashView()
+            } else if let s = Demo.screen, s.hasPrefix("w-") {
                 WidgetGallery(mode: s)
             } else {
                 RootView()
@@ -71,35 +80,17 @@ struct RootView: View {
             case .failed(let msg): FailedView(message: msg)
             case .ready: MainTabs()
             }
-            if splash { SplashView().transition(.opacity).zIndex(5) }
+            if splash { SplashView().transition(.opacity.combined(with: .scale(scale: 1.04))).zIndex(5) }
         }
         .overlay(alignment: .top) { ToastView().zIndex(4) }
         .fullScreenCover(isPresented: Binding(get: { call.shown }, set: { call.shown = $0 })) { CallView() }
         .task {
-            try? await Task.sleep(for: .seconds(Demo.on ? 0.2 : 1.1))
-            withAnimation(.easeOut(duration: 0.45)) { splash = false }
+            try? await Task.sleep(for: .seconds(Demo.on ? 0.2 : 2.2))
+            while m.phase == .loading { try? await Task.sleep(for: .milliseconds(150)) }
+            SplashState.shared.done = true
+            try? await Task.sleep(for: .milliseconds(Demo.on ? 0 : 320))
+            withAnimation(.easeOut(duration: 0.38)) { splash = false }
         }
-    }
-}
-
-struct SplashView: View {
-    @State private var pulse = false
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [.radar, .radarDeep], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            ForEach(0..<3) { i in
-                Circle().stroke(.white.opacity(0.35), lineWidth: 2)
-                    .frame(width: 120, height: 120)
-                    .scaleEffect(pulse ? 2.6 : 0.6)
-                    .opacity(pulse ? 0 : 1)
-                    .animation(.easeOut(duration: 1.6).repeatForever(autoreverses: false).delay(Double(i) * 0.5), value: pulse)
-            }
-            VStack(spacing: 14) {
-                Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 64, weight: .bold)).foregroundStyle(.white)
-                Text("Радар ДПС").font(.largeTitle.bold()).foregroundStyle(.white)
-            }
-        }
-        .onAppear { pulse = true }
     }
 }
 
