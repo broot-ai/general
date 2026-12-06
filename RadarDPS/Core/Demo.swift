@@ -17,8 +17,9 @@ enum Demo {
         m.bot = "radar_dps_bot"
         m.groupLink = "https://t.me/+radar"
         m.phase = .ready
-        LocationService.shared.start()
         m.radar.start()
+        LocationService.shared.inject(home, speed: driving ? 16.5 : 0, course: 35)
+        LocationService.shared.start()
         await m.radar.loadReports(force: true)
         await m.radar.loadCams(home)
         await m.radar.loadWeather(home)
@@ -149,7 +150,7 @@ enum Demo {
                 msg(10, 3, "Всем привет! Кто сейчас на Югорском?", t - 1500),
                 msg(11, 4, "Чисто до моста, пробок нет", t - 1400, reply: 10),
                 msg(12, 0, "", t - 1200, kind: "report", rep: 1),
-                msg(13, 5, "stk005", t - 900, kind: "sticker"),
+                msg(13, 5, "005", t - 900, kind: "sticker"),
                 msg(14, 6262, "Спасибо, объехал 👍", t - 600, re: ["👍": 4, "🔥": 1]),
                 ["room": "main", "id": 15, "u": 4, "k": "loc", "t": "", "lat": l.0, "lon": l.1, "c": t - 300, "re": [:]] as [String: Any],
                 msg(16, 2, "Ленина/Энгельса стоят с радаром", t - 60, re: ["🚓": 3]),
