@@ -41,7 +41,7 @@ enum AppleMaps {
         "Зарядки": [.evCharger],
         "АЗС": [.gasStation],
         "Шиномонтаж": [.automotiveRepair],
-        "Автомойка": [.carWash],
+        "Автомойка": [],
         "Парковка": [.parking],
         "Кафе": [.cafe, .restaurant, .bakery],
         "Аптека": [.pharmacy],
@@ -53,7 +53,6 @@ enum AppleMaps {
         case .gasStation: return "АЗС"
         case .evCharger: return "Зарядная станция"
         case .automotiveRepair: return "Автосервис"
-        case .carWash: return "Автомойка"
         case .parking: return "Парковка"
         case .cafe: return "Кафе"
         case .restaurant: return "Ресторан"
@@ -88,6 +87,7 @@ enum AppleMaps {
 
     static func category(_ chip: String, near: CLLocationCoordinate2D?) async -> [SearchItem] {
         guard let near else { return [] }
+        if (chipCategories[chip] ?? []).isEmpty { return await search(chip, near: near) }
         let r = MKLocalPointsOfInterestRequest(center: near, radius: chip == "Рядом" ? 1500 : 6000)
         r.pointOfInterestFilter = MKPointOfInterestFilter(including: chipCategories[chip] ?? [])
         guard let resp = try? await MKLocalSearch(request: r).start() else { return await search(chip, near: near) }
