@@ -32,8 +32,9 @@ jobs:
 
       - name: Сборка IPA (без подписи)
         run: |
+          xcodebuild -showsdks | grep -qi watchos || xcodebuild -downloadPlatform watchOS || true
           xcodebuild -project RadarDPS.xcodeproj -scheme RadarDPS -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -40 build.log; exit 1; }
@@ -61,7 +62,7 @@ jobs:
 
       - name: Сборка для симулятора
         run: |
-          xcodebuild -project RadarDPS.xcodeproj -scheme RadarDPS -configuration Debug -sdk iphonesimulator \
+          xcodebuild -project RadarDPS.xcodeproj -scheme RadarDPS -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dds" \
             CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
 
