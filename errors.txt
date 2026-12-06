@@ -1,0 +1,7 @@
+RadarDPS/Core/Demo.swift:69:21: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+-----
+RadarDPS/Core/Demo.swift:69:21: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+                    t.alerts = (0..<(i % 4 + 1)).map { TripAlert(id: "d\(i)-\($0)", title: $0 % 2 == 0 ? "ДПС" : "Камера", icon: $0 % 2 == 0 ? "light.beacon.max.fill" : "camera.fill", at: start.addingTimeInterval(Double($0) * 200), dist: 600) }
+RadarDPS/Features/Push.swift:17:100: warning: 'timeSensitive' was deprecated in iOS 15.0: Use time-sensitive entitlement
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge, .timeSensitive]) { ok, _ in
+                                                                                                   ^
