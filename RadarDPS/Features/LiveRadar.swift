@@ -24,7 +24,7 @@ final class LiveRadar {
     }
 
     func tick(_ r: RadarStore) {
-        guard let f = r.cur else { return }
+        guard let f = r.cur, Demo.screen != "live" else { return }
         let items = nearest(r, f)
         let snap = SharedStore.Snapshot(active: true, driving: LocationService.shared.driving, count: items.count, street: r.street,
                                         speed: Int((f.speed * 3.6).rounded()), limit: r.limit, items: Array(items.prefix(5)), updated: .now)

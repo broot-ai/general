@@ -90,10 +90,13 @@ struct WidgetGallery: View {
         default:
             VStack(spacing: 18) {
                 Spacer().frame(height: 80)
-                LazyVGrid(columns: [GridItem(.fixed(150)), GridItem(.fixed(150))], spacing: 18) {
+                VStack(spacing: 18) {
                     control("dot.radiowaves.left.and.right", "Оповещения ДПС", "Включены", on: true, wide: true)
-                    control("light.beacon.max.fill", "Тут ДПС", nil, on: false, wide: false)
-                    control("map.fill", "Радар ДПС", nil, on: false, wide: false)
+                    HStack(spacing: 18) {
+                        control("light.beacon.max.fill", "Тут ДПС", nil, on: false, wide: false)
+                        control("map.fill", "Радар ДПС", nil, on: false, wide: false)
+                    }
+                    control("bell.slash", "Оповещения ДПС", "Выключены", on: false, wide: true)
                 }
                 caption("Кнопки Радара в Пункте управления")
                 Spacer()
@@ -136,7 +139,6 @@ struct WidgetGallery: View {
         .frame(width: wide ? 318 : 150, height: wide ? 76 : 150)
         .background(.ultraThinMaterial, in: .rect(cornerRadius: wide ? 38 : 40))
         .overlay(alignment: .bottom) { if !wide { Text(title).font(.caption.bold()).foregroundStyle(.white).padding(.bottom, 14) } }
-        .gridCellColumns(wide ? 2 : 1)
     }
 
     private func caption(_ t: String) -> some View {
