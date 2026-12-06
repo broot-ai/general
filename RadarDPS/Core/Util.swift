@@ -206,12 +206,13 @@ final class Speech: NSObject, AVSpeechSynthesizerDelegate {
     func voice() -> AVSpeechSynthesisVoice? {
         let id = AppSettings.shared.voiceId
         if !id.isEmpty, let v = AVSpeechSynthesisVoice(identifier: id) { return v }
-        return Speech.russianVoices.first ?? AVSpeechSynthesisVoice(language: "ru-RU")
+        return VoiceEngine.milena ?? Speech.russianVoices.first ?? AVSpeechSynthesisVoice(language: "ru-RU")
     }
 
     func say(_ text: String, force: Bool = false) {
         guard !text.isEmpty, force || (AppSettings.shared.voice && !muted) else { return }
         if !force && text == last.0 && Date().timeIntervalSince(last.1) < 9 { return }
+        if !force { last = (text, Date()); VoiceEngine.shared.say(text, priority: .normal); return }
         last = (text, Date())
         Audio.activate()
         if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }

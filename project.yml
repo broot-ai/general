@@ -24,6 +24,7 @@ targets:
     platform: iOS
     scheme: {}
     sources:
+      - path: Shared
       - path: RadarDPS
         excludes:
           - "Info.plist"
@@ -40,8 +41,17 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: RadarDPS/Info.plist
         ENABLE_PREVIEWS: YES
+    entitlements:
+      path: RadarDPS/RadarDPS.entitlements
+      properties:
+        aps-environment: development
+        com.apple.security.application-groups:
+          - group.ru.radardps.app
+        com.apple.developer.game-center: true
+        com.apple.developer.usernotifications.time-sensitive: true
     dependencies:
       - package: WebRTC
+      - target: RadarWidgets
     info:
       path: RadarDPS/Info.plist
       properties:
@@ -61,6 +71,10 @@ targets:
           - location
           - audio
           - fetch
+          - remote-notification
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        NSLocationAlwaysUsageDescription: Чтобы предупреждать о постах ДПС рядом, даже когда приложение закрыто.
         LSApplicationQueriesSchemes:
           - tg
           - yandexnavi
@@ -75,3 +89,31 @@ targets:
         NSCameraUsageDescription: Камера нужна, чтобы сфотографировать машину или ситуацию для заявки о помощи.
         NSPhotoLibraryUsageDescription: Чтобы прикрепить фото к сообщению или заявке о помощи.
         NSMotionUsageDescription: Чтобы отмечать ДПС встряхиванием телефона.
+  RadarWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: RadarWidgets
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.radardps.app.widgets
+        PRODUCT_NAME: RadarWidgets
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: RadarWidgets/Info.plist
+        SKIP_INSTALL: YES
+    entitlements:
+      path: RadarWidgets/RadarWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.ru.radardps.app
+    info:
+      path: RadarWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Радар ДПС
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

@@ -114,6 +114,7 @@ final class NearStore: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate 
             replyTo = nil
             Haptic.ok()
             Tones.shared.radio("end")
+            Achievements.shared.add(.ether)
             return true
         } catch { Haptic.err(); AppModel.shared.show(error.localizedDescription); return false }
     }
@@ -188,6 +189,7 @@ final class NearStore: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate 
             if let m = res.msg { heard.insert(m.id); withAnimation(.snappy) { msgs.insert(m, at: 0) } }
             replyTo = nil
             Haptic.ok()
+            Achievements.shared.add(.ether)
         } catch { Haptic.err(); AppModel.shared.show(error.localizedDescription) }
     }
 

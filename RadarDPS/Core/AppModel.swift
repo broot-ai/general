@@ -88,7 +88,12 @@ final class AppModel {
         if let c: ConfigResp = try? await API.shared.get("/api/config") { bot = c.bot; groupLink = c.groupLink }
         CallManager.shared.startPolling()
         startPolling()
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        Push.setup()
+        await Push.send()
+        Achievements.shared.syncFromProfile(me)
+        Achievements.shared.trackDay()
+        Achievements.shared.authenticate()
+        LiveRadar.shared.handlePending()
     }
 
     private func startPolling() {
@@ -219,6 +224,7 @@ final class AppModel {
         c.title = title
         c.body = body
         c.sound = .default
+        Push.decorate(c, id: id)
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }
 }

@@ -39,7 +39,9 @@ jobs:
             build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -40 build.log; exit 1; }
           APP="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/RadarDPS.app"
           test -d "$APP"
-          codesign --force --sign - "$APP"
+          for X in "$APP"/Frameworks/*.framework; do codesign --force --sign - "$X"; done
+          codesign --force --sign - --entitlements RadarWidgets/RadarWidgets.entitlements "$APP/PlugIns/RadarWidgets.appex"
+          codesign --force --sign - --entitlements RadarDPS/RadarDPS.entitlements "$APP"
           mkdir -p "$RUNNER_TEMP/ipa/Payload" && cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
           cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/RadarDPS.ipa" Payload
           ls -la "$GITHUB_WORKSPACE/RadarDPS.ipa"
@@ -79,7 +81,7 @@ jobs:
           xcrun simctl privacy "$UDID" grant microphone ru.radardps.app || true
           mkdir -p shots
           xcrun simctl launch "$UDID" ru.radardps.app -demo map; sleep 25
-          SHOTS="login map drive report types search route nav layers hud near help helpnew helpdetail accept active call chats chat profile car voice invites admin"
+          SHOTS="login map drive report types search route nav layers hud near help helpnew helpdetail accept active call chats chat profile car voice invites admin medals"
           for s in $SHOTS; do
             for theme in light dark; do
               xcrun simctl ui "$UDID" appearance $theme || true

@@ -4,11 +4,27 @@ import UserNotifications
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        MainActor.assumeIsolated {
+            LiveRadar.shared.observe()
+            LiveRadar.shared.endAllStale()
+            BackgroundGeo.shared.observe()
+        }
         return true
+    }
+    func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        MainActor.assumeIsolated { Push.token(token) }
+    }
+    func application(_ app: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+    func applicationWillTerminate(_ app: UIApplication) {
+        MainActor.assumeIsolated { LiveRadar.shared.end() }
     }
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
     func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
         let id = r.notification.request.identifier
+        if r.actionIdentifier != UNNotificationDefaultActionIdentifier || r.notification.request.content.userInfo["report"] != nil {
+            await Push.handle(r)
+            return
+        }
         await MainActor.run {
             let m = AppModel.shared
             if id.hasPrefix("help-") || id.hasPrefix("hs-"), let v = Int(id.split(separator: "-")[1]) { m.tab = .help; m.openHelpId = v }

@@ -53,6 +53,18 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     func requestAlways() { mgr.requestAlwaysAuthorization() }
 
+    func setPower(low: Bool) {
+        if low {
+            mgr.desiredAccuracy = kCLLocationAccuracyHundredMeters
+            mgr.distanceFilter = 80
+            mgr.pausesLocationUpdatesAutomatically = true
+        } else {
+            mgr.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+            mgr.distanceFilter = kCLDistanceFilterNone
+            mgr.pausesLocationUpdatesAutomatically = false
+        }
+    }
+
     private func begin() {
         authorized = true
         denied = false

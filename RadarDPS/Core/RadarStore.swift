@@ -160,6 +160,9 @@ final class RadarStore {
         if n.timeIntervalSince(wxAt) > 900 { wxAt = n; Task { await loadWeather(f.coord) } }
         if n.timeIntervalSince(lastLoad) > 25, visible == nil { Task { await loadReports(force: true) } }
         AppModel.shared.near.tick()
+        LiveRadar.shared.tick(self)
+        BackgroundGeo.shared.onFix(f, driving: loc.driving, nav: nav)
+        Achievements.shared.trackFix(f, limit: limit, driving: loc.driving || nav)
     }
 
     func setVisible(_ r: MKCoordinateRegion) {
@@ -222,6 +225,8 @@ final class RadarStore {
         do {
             let r: ReportResp = try await API.shared.post("/api/reports", body)
             Haptic.ok()
+            HapticEngine.shared.play(.report)
+            Achievements.shared.add(.reports)
             Tones.shared.chime("ok")
             let t = ReportType.of(type)
             AppModel.shared.show(r.merged == true ? "Подтвердили отметку рядом: \(t.name)" : "\(t.name) — отмечено. Спасибо!", icon: "checkmark.circle.fill")
@@ -251,6 +256,7 @@ final class RadarStore {
                 if rep.active == 0 { reports.removeAll { $0.id == id }; if selected?.id == id { selected = nil } }
             }
             AppModel.shared.show(v > 0 ? "Спасибо! Отметка подтверждена" : "Спасибо! Учтём, что уехали")
+            Achievements.shared.add(.confirms)
         } catch { AppModel.shared.show(error.localizedDescription) }
     }
 
@@ -363,15 +369,18 @@ final class RadarStore {
         withAnimation(.spring(duration: 0.35)) {
             alert = AlertBanner(key: c.key, title: name(c), sub: sub, icon: c.cam != nil ? "camera.fill" : t.icon, color: c.cam != nil ? Color(hex: 0x5856D6) : t.color, cam: c.cam != nil, dist: d)
         }
+        guard SharedStore.alertsOn else { return }
         Tones.shared.chime(close ? "close" : c.cam != nil ? "cam" : "")
-        Haptic.vibrate(times: close ? 2 : level > 0 ? 3 : 1)
+        let hk: HapticKind = close ? .close : c.cam != nil ? .camera : level > 0 ? .near : .far
+        if !HapticEngine.shared.play(hk) { Haptic.vibrate(times: close ? 2 : level > 0 ? 3 : 1) }
         Haptic.warn()
         let nm = name(c)
         let txt: String
         if let cam = c.cam { txt = close ? nm + (cam.ms.map { ", \($0)" } ?? "") : nm + " через " + Fmt.distVoice(d) + (cam.ms.map { ". Ограничение \($0)" } ?? "") }
         else { txt = close ? nm + " рядом!" : nm + " через " + Fmt.distVoice(d) }
-        Task { @MainActor in try? await Task.sleep(for: .milliseconds(close ? 500 : 350)); Speech.shared.say(txt) }
+        Task { @MainActor in try? await Task.sleep(for: .milliseconds(close ? 500 : 350)); VoiceEngine.shared.say(txt, priority: close ? .critical : .high) }
         AppModel.shared.notify(title: "⚠️ " + nm + (close ? " рядом" : " через " + Fmt.dist(d)), body: sub, id: "alert-" + c.key)
+        LiveRadar.shared.urgent(key: c.key + (close ? ":c" : ""), title: nm + (close ? " рядом" : " через " + Fmt.dist(d)), body: sub)
         alertHide?.cancel()
         alertHide = Task { [weak self] in
             try? await Task.sleep(for: .seconds(close ? 9 : 7))
@@ -397,14 +406,16 @@ final class RadarStore {
         point = PointCard(item: it, addr: it.addr)
         recenterTo(c)
         Task {
-            if (it.addr ?? "").isEmpty, let r: ReverseResp = try? await API.shared.get("/api/reverse", ["x": "1", "lat": String(format: "%.6f", c.latitude), "lon": String(format: "%.6f", c.longitude)]) {
-                if point?.item == it { point?.addr = r.addr ?? r.street; point?.cross = r.cross }
+            if (it.addr ?? "").isEmpty, let req = MKReverseGeocodingRequest(location: CLLocation(latitude: c.latitude, longitude: c.longitude)), let m = try? await req.mapItems.first {
+                if point?.item == it { point?.addr = m.address?.shortAddress ?? m.address?.fullAddress ?? m.name }
             }
             if let f = cur {
-                let e: ETAResp? = try? await API.shared.post("/api/eta", ["from": ["lat": f.coord.latitude, "lon": f.coord.longitude], "to": [["lat": c.latitude, "lon": c.longitude]]])
+                async let car = AppleMaps.eta(from: f.coord, to: c, walk: false)
+                async let walk = AppleMaps.eta(from: f.coord, to: c, walk: true)
+                let (ec, ew) = await (car, walk)
                 if point?.item == it {
-                    point?.car = e?.car?.first??.t
-                    point?.walk = e?.walk?.first??.t
+                    point?.car = ec
+                    point?.walk = ew
                     point?.etaDone = true
                 }
             } else { point?.etaDone = true }
@@ -437,10 +448,7 @@ final class RadarStore {
         routeError = nil
         defer { routeBusy = false }
         do {
-            let r: RouteResp = try await API.shared.post("/api/route", [
-                "from": ["lat": f.coord.latitude, "lon": f.coord.longitude], "to": ["lat": dc.latitude, "lon": dc.longitude],
-                "heading": f.course, "speed": f.speed, "avoid": settings.avoid, "mode": routeMode,
-            ])
+            let r = try await AppleMaps.route(from: f.coord, to: dc, walk: routeMode == "walk", avoid: settings.avoid, reports: reports)
             guard !r.routes.isEmpty else { throw APIError(code: "route", message: "Маршрут не найден", status: 0, raw: [:]) }
             let ps = r.routes.map { PreparedRoute($0) }
             routeInfo = r
@@ -526,6 +534,8 @@ final class RadarStore {
         for (i, s) in instr.enumerated() where s.o > prog + 5 { navNext = s; ni = i; break }
         if r.total - prog < 30 {
             AppModel.shared.show("Вы на месте!", icon: "flag.checkered")
+            Achievements.shared.add(.navDone)
+            if r.data.avoided == true { Achievements.shared.add(.avoided) }
             Speech.shared.say("Вы прибыли.")
             Haptic.vibrate(times: 2)
             if let h = AppModel.shared.help.helpingNow, h.status == "accepted" { Task { await AppModel.shared.help.setStatus(h.id, "arrived") } }

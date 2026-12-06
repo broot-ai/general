@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import AVFoundation
+import WidgetKit
 
 struct ProfileTab: View {
     @Environment(AppModel.self) private var m
@@ -83,6 +84,23 @@ struct ProfileTab: View {
                     Toggle(isOn: $s.compass) { row("safari.fill", .red, "Компас на стоянке", nil) }
                     Toggle(isOn: $s.gestures) { row("hand.draw.fill", .mint, "Жесты на карте", nil) }
                 }
+                Section("Достижения") {
+                    Button { am.profileSheet = "medals" } label: {
+                        HStack(spacing: 12) {
+                            Image("Medal-legend").resizable().scaledToFit().frame(width: 32, height: 32)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Медали и Game Center").foregroundStyle(.primary)
+                                Text("\(Achievements.shared.unlocked.count) из \(Achievements.medals.count) · таблица лидеров").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+                Section {
+                    Toggle(isOn: Binding(get: { LiveRadar.shared.enabled }, set: { LiveRadar.shared.enabled = $0 })) { row("platter.filled.top.iphone", .black, "Dynamic Island и экран блокировки", "Live Activity во время поездки") }
+                    Toggle(isOn: Binding(get: { SharedStore.alertsOn }, set: { SharedStore.alertsOn = $0; ControlCenter.shared.reloadAllControls() })) { row("dot.radiowaves.left.and.right", .red, "Оповещения Радара", "Тот же переключатель есть в Пункте управления") }
+                } header: { Text("iPhone") } footer: { Text("Виджеты: удерживайте экран «Домой» → «+» → Радар ДПС. Кнопки в Пункт управления: смахните вниз → «+» → Радар ДПС. Siri: «Включи Радар ДПС», «Что впереди в Радар ДПС».") }
                 Section("Сообщество") {
                     Button { am.profileSheet = "invites" } label: { row("person.badge.plus", .green, "Пригласить друзей", nil, chevron: true) }
                     if let g = m.groupLink { Button { m.openTelegram(link: g) } label: { row("person.3.fill", .blue, "Группа водителей", nil, chevron: true) } }
@@ -117,6 +135,7 @@ struct ProfileTab: View {
                 case "voice": VoiceSettingsView()
                 case "invites": InvitesView()
                 case "admin": AdminView()
+                case "medals": MedalsView()
                 default: ServerView()
                 }
             }
@@ -270,8 +289,11 @@ struct VoiceSettingsView: View {
             Form {
                 Section {
                     Slider(value: $s.voiceRate, in: 0.35...0.65) { Text("Скорость") } minimumValueLabel: { Image(systemName: "tortoise.fill") } maximumValueLabel: { Image(systemName: "hare.fill") }
-                    Button { Speech.shared.say("ДПС через 500 метров", force: true) } label: { Label("Прослушать", systemImage: "play.circle.fill") }
+                    Button { VoiceEngine.shared.say("ДПС через 500 метров", priority: .critical, haptic: .near, force: true) } label: { Label("Прослушать", systemImage: "play.circle.fill") }
                 } header: { Text("Скорость речи") }
+                Section {
+                    Slider(value: Binding(get: { VoiceEngine.shared.volume }, set: { VoiceEngine.shared.volume = $0 }), in: 0.2...1) { Text("Громкость") } minimumValueLabel: { Image(systemName: "speaker.fill") } maximumValueLabel: { Image(systemName: "speaker.wave.3.fill") }
+                } header: { Text("Громкость голоса") } footer: { Text("Во время подсказки музыка в машине становится тише и возвращается сама. Предупреждения о ДПС рядом прерывают менее важные фразы.") }
                 Section {
                     Button { s.voiceId = ""; Speech.shared.say("Голос по умолчанию", force: true) } label: {
                         HStack { Text("Автоматически (лучший)").foregroundStyle(.primary); Spacer(); if s.voiceId.isEmpty { Image(systemName: "checkmark").foregroundStyle(Color.radar) } }

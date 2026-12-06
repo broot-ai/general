@@ -168,7 +168,7 @@ struct SearchSheet: View {
             .task(id: q) {
                 guard q.count >= 2, chip == nil || !q.isEmpty else { sugg = []; return }
                 try? await Task.sleep(for: .milliseconds(280))
-                if let r: AutoResp = try? await API.shared.get("/api/autocomplete", ["q": q, "lat": lat, "lon": lon]) { sugg = r.results }
+                sugg = await Completer.shared.suggest(q, near: here)
                 if results.isEmpty == false && !q.isEmpty { results = [] ; chip = nil }
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } } }
@@ -176,6 +176,7 @@ struct SearchSheet: View {
         }
     }
 
+    private var here: CLLocationCoordinate2D? { LocationService.shared.fix?.coord ?? m.radar.mapCenter }
     private var lat: String? { (LocationService.shared.fix?.coord ?? m.radar.mapCenter).map { String(format: "%.5f", $0.latitude) } }
     private var lon: String? { (LocationService.shared.fix?.coord ?? m.radar.mapCenter).map { String(format: "%.5f", $0.longitude) } }
 
@@ -220,7 +221,7 @@ struct SearchSheet: View {
         busy = true; defer { busy = false }
         chip = nil
         sugg = []
-        if let r: SearchResp = try? await API.shared.get("/api/search", ["q": text, "lat": lat, "lon": lon]) { results = r.results }
+        results = await AppleMaps.search(text, near: here)
         if results.isEmpty { m.show("Ничего не нашлось") }
     }
 
@@ -229,22 +230,14 @@ struct SearchSheet: View {
         chip = c
         busy = true; defer { busy = false }
         sugg = []
-        let r: SearchResp?
-        switch c {
-        case "Рядом": r = try? await API.shared.get("/api/nearby", ["lat": lat, "lon": lon])
-        case "Зарядки": r = try? await API.shared.get("/api/ev", ["lat": lat, "lon": lon])
-        default: r = try? await API.shared.get("/api/search", ["q": c, "lat": lat, "lon": lon, "cat": "1"])
-        }
-        results = r?.results ?? []
+        results = await AppleMaps.category(c, near: here)
     }
 
     private func along(_ c: String) async {
         guard let rt = m.radar.route else { return }
         busy = true; defer { busy = false }
         chip = c + " по маршруту"
-        let step = max(1, rt.coords.count / 60)
-        let pts = stride(from: 0, to: rt.coords.count, by: step).map { [rt.coords[$0].latitude, rt.coords[$0].longitude] }
-        if let r: SearchResp = try? await API.shared.post("/api/along", ["q": c, "points": pts]) { results = r.results }
+        results = await AppleMaps.along(c, route: rt, from: here)
     }
 }
 

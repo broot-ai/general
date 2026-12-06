@@ -59,6 +59,10 @@ enum Demo {
         case "voice": m.tab = .me; m.profileSheet = "voice"
         case "invites": m.tab = .me; m.profileSheet = "invites"
         case "admin": m.tab = .me; m.profileSheet = "admin"
+        case "medals":
+            m.tab = .me
+            for (c, v) in [(Counter.reports, 48.0), (.confirms, 132), (.navDone, 3), (.avoided, 6), (.km, 640), (.cleanKm, 100), (.ether, 31), (.helps, 9), (.days, 12), (.nightDrives, 4)] { Achievements.shared.set(c, atLeast: v) }
+            m.profileSheet = "medals"
         default: break
         }
     }
