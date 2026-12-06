@@ -65,8 +65,17 @@ enum Demo {
             if TripManager.shared.history.isEmpty {
                 for i in 0..<9 {
                     let start = Date().addingTimeInterval(-Double(i) * 86400 * 1.4 - 3600)
-                    var t = Trip(start: start, end: start.addingTimeInterval(Double(900 + i * 240)), distance: Double(4200 + (i * 3700) % 21000), maxSpeed: Double(72 + i * 4), from: "проспект Ленина", to: i % 2 == 0 ? "Нефтеюганское шоссе" : "улица 30 лет Победы")
-                    t.alerts = (0..<(i % 4 + 1)).map { TripAlert(id: "d\(i)-\($0)", title: $0 % 2 == 0 ? "ДПС" : "Камера", icon: $0 % 2 == 0 ? "light.beacon.max.fill" : "camera.fill", at: start.addingTimeInterval(Double($0) * 200), dist: 600) }
+                    let end = start.addingTimeInterval(Double(900 + i * 240))
+                    let dist = Double(4200 + (i * 3700) % 21000)
+                    let to = i % 2 == 0 ? "Нефтеюганское шоссе" : "улица 30 лет Победы"
+                    var t = Trip(start: start, end: end, distance: dist, maxSpeed: Double(72 + i * 4), from: "проспект Ленина", to: to)
+                    var list: [TripAlert] = []
+                    for k in 0..<(i % 4 + 1) {
+                        let dps = k % 2 == 0
+                        let at = start.addingTimeInterval(Double(k) * 200)
+                        list.append(TripAlert(id: "d\(i)-\(k)", title: dps ? "ДПС" : "Камера", icon: dps ? "light.beacon.max.fill" : "camera.fill", at: at, dist: 600))
+                    }
+                    t.alerts = list
                     TripManager.shared.history.append(t)
                 }
             }
