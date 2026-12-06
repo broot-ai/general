@@ -131,6 +131,11 @@ final class LiveRadar {
         Task { await activity.update(.init(state: st, staleDate: .now.addingTimeInterval(600)), alertConfiguration: alert) }
     }
 
+    func demoStart() {
+        end()
+        start(.sampleAlert)
+    }
+
     func end() {
         guard let a = activity else { return }
         activity = nil

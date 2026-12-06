@@ -42,11 +42,15 @@ struct RadarApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            if let s = Demo.screen, s.hasPrefix("w-") {
+                WidgetGallery(mode: s)
+            } else {
+                RootView()
                 .environment(model)
                 .tint(.radar)
                 .onOpenURL { model.handle(url: $0) }
                 .task { await model.boot() }
+            }
         }
     }
 }
