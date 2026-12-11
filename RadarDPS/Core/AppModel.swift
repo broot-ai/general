@@ -85,7 +85,7 @@ final class AppModel {
         radar.start()
         await help.load()
         await chats.loadRooms()
-        if let c: ConfigResp = try? await API.shared.get("/api/config") { bot = c.bot; groupLink = c.groupLink }
+        if let c: ConfigResp = try? await API.shared.get("/api/config") { bot = c.bot; groupLink = c.groupLink; IOSPush.base = c.iosPush }
         CallManager.shared.startPolling()
         startPolling()
         Push.setup()

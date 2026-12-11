@@ -49,6 +49,7 @@ enum BackgroundRefresh {
         let m = AppModel.shared
         guard m.phase == .ready || API.shared.token != nil else { return }
         await m.radar.loadReports(force: true)
+        if let f = LocationService.shared.fix { IOSPush.position(f, force: true) }
         LiveRadar.shared.refreshSnapshot(m.radar)
         await m.help.load()
         await m.chats.loadRooms()

@@ -116,6 +116,11 @@ struct ProfileTab: View {
                         Button { am.profileSheet = "admin" } label: { row("crown.fill", .orange, "Админ‑панель", nil, chevron: true) }
                     }
                 }
+                if IOSPush.base != nil {
+                    Section {
+                        Button { Task { m.show(await IOSPush.test() ? "Отправили проверочное уведомление" : "Не получилось: проверьте разрешение на уведомления", icon: "bell.badge") } } label: { row("bell.badge.fill", .red, "Проверить push‑уведомления", "Придёт с сервера Apple за несколько секунд", chevron: true) }
+                    }
+                }
                 Section("Документы") {
                     Button { openURL(Server.address + "/terms") } label: { row("doc.text", .gray, "Пользовательское соглашение", nil, chevron: true) }
                     Button { openURL(Server.address + "/privacy") } label: { row("lock.doc", .gray, "Политика конфиденциальности", nil, chevron: true) }

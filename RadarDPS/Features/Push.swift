@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import UserNotifications
+import CoreLocation
 
 @MainActor
 enum Push {
@@ -52,6 +53,7 @@ enum Push {
         #else
         let env = "production"
         #endif
+        if IOSPush.base != nil, await IOSPush.post("/v1/device", ["token": t, "env": env, "bundle": Bundle.main.bundleIdentifier ?? ""]) { return }
         let _: OK? = try? await API.shared.post("/api/me/apns", ["token": t, "env": env, "bundle": Bundle.main.bundleIdentifier ?? ""])
     }
 
@@ -73,4 +75,51 @@ enum Push {
             if let room = info["room"] as? String { m.tab = .chats; m.openRoom = room }
         }
     }
+}
+
+@MainActor
+enum IOSPush {
+    static var base: String? {
+        get { UserDefaults.standard.string(forKey: "ios.push.base") }
+        set { UserDefaults.standard.set(newValue, forKey: "ios.push.base") }
+    }
+    private static var posAt = Date.distantPast
+    private static var posCoord: CLLocationCoordinate2D?
+
+    static var apsEnv: String {
+        #if DEBUG
+        return "sandbox"
+        #else
+        return "production"
+        #endif
+    }
+
+    @discardableResult
+    static func post(_ path: String, _ body: [String: Any], method: String = "POST") async -> Bool {
+        guard let b = base, !Demo.on, let tok = API.shared.token, let url = URL(string: b.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else { return false }
+        var r = URLRequest(url: url)
+        r.httpMethod = method
+        r.timeoutInterval = 15
+        r.setValue("application/json", forHTTPHeaderField: "content-type")
+        r.setValue("Bearer " + tok, forHTTPHeaderField: "authorization")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (_, resp) = try? await URLSession.shared.data(for: r), let h = resp as? HTTPURLResponse else { return false }
+        return (200..<300).contains(h.statusCode)
+    }
+
+    static func position(_ f: Fix, force: Bool = false) {
+        guard base != nil, SharedStore.alertsOn else { return }
+        let interval: Double = f.speed > 3 ? 60 : 300
+        if !force, Date().timeIntervalSince(posAt) < interval, let c = posCoord, Geo.dist(c, f.coord) < 800 { return }
+        posAt = .now
+        posCoord = f.coord
+        Task { await post("/v1/pos", ["lat": f.coord.latitude, "lon": f.coord.longitude, "h": f.course, "v": f.speed]) }
+    }
+
+    static func liveToken(_ data: Data, activity: String) {
+        let hex = data.map { String(format: "%02x", $0) }.joined()
+        Task { await post("/v1/live", ["token": hex, "activity": activity, "env": apsEnv, "bundle": Bundle.main.bundleIdentifier ?? ""]) }
+    }
+
+    static func test() async -> Bool { await post("/v1/test", [:]) }
 }

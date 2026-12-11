@@ -442,7 +442,7 @@ struct InvStats: Codable { var total: Int?; var used: Int?; var unused: Int? }
 struct InvitesResp: Decodable { let links: [InviteLink]; let mine: InvStats?; let limit: Int? }
 struct NewInvitesResp: Decodable { let links: [String] }
 
-struct ConfigResp: Decodable { let bot: String?; let groupLink: String? }
+struct ConfigResp: Decodable { let bot: String?; let groupLink: String?; var iosPush: String? = nil }
 
 extension Color {
     init(hex: UInt32, alpha: Double = 1) {

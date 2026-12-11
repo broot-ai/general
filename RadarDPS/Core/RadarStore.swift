@@ -164,6 +164,7 @@ final class RadarStore {
         LiveRadar.shared.tick(self)
         TripManager.shared.onFix(f, driving: loc.driving || nav, street: street)
         WatchLink.shared.sync(self)
+        IOSPush.position(f)
         BackgroundGeo.shared.onFix(f, driving: loc.driving, nav: nav)
         Achievements.shared.trackFix(f, limit: limit, driving: loc.driving || nav)
     }

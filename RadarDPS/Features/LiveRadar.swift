@@ -128,7 +128,14 @@ final class LiveRadar {
 
     private func start(_ s: RadarActivityAttributes.ContentState) {
         do {
-            activity = try Activity.request(attributes: RadarActivityAttributes(started: .now), content: .init(state: s, staleDate: .now.addingTimeInterval(600)), pushType: nil)
+            let a: Activity<RadarActivityAttributes>
+            if IOSPush.base != nil, !Demo.on, let x = try? Activity.request(attributes: RadarActivityAttributes(started: .now), content: .init(state: s, staleDate: .now.addingTimeInterval(600)), pushType: .token) {
+                a = x
+                Task { for await t in x.pushTokenUpdates { IOSPush.liveToken(t, activity: x.id) } }
+            } else {
+                a = try Activity.request(attributes: RadarActivityAttributes(started: .now), content: .init(state: s, staleDate: .now.addingTimeInterval(600)), pushType: nil)
+            }
+            activity = a
             lastState = s
             lastPush = .now
         } catch {}
