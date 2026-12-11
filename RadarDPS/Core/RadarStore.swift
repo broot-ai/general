@@ -222,7 +222,9 @@ final class RadarStore {
 
 
     func report(type: String, at coord: CLLocationCoordinate2D? = nil) async {
-        guard let c = coord ?? cur?.coord ?? mapCenter else { AppModel.shared.show("Жду геопозицию…"); return }
+        var here = coord ?? cur?.coord
+        if here == nil { here = await loc.current()?.coord }
+        guard let c = here ?? mapCenter else { return }
         Haptic.medium()
         var body: [String: Any] = ["type": type, "lat": c.latitude, "lon": c.longitude]
         if coord == nil, let f = cur, f.speed > 2 { body["heading"] = f.course }
@@ -450,7 +452,7 @@ final class RadarStore {
 
     func calcRoute(fit: Bool = false, silent: Bool = false) async {
         guard let d = dest, let dc = d.coord, !routeBusy else { return }
-        guard let f = cur else { AppModel.shared.show("Жду геопозицию…"); return }
+        guard let f = await loc.current() else { return }
         routeBusy = true
         routeError = nil
         defer { routeBusy = false }

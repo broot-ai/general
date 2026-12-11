@@ -2,141 +2,43 @@ import SwiftUI
 import PhotosUI
 import AVFoundation
 import WidgetKit
+import MessageUI
 
 struct ProfileTab: View {
     @Environment(AppModel.self) private var m
-    @State private var histOpen = false
     @State private var confirmDelete = false
     @State private var confirmLogout = false
+    @State private var path: [String] = []
 
     var body: some View {
         @Bindable var am = m
-        @Bindable var s = AppSettings.shared
-        NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: 14) {
-                        Avatar(id: m.me?.id, name: m.me?.name ?? "?", size: 66)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(m.me?.name ?? "").font(.title2.bold())
-                            if let u = m.me?.username, !u.isEmpty { Text("@" + u).foregroundStyle(.secondary) }
-                            HStack(spacing: 6) {
-                                if m.me?.isAdmin == true { Pill(text: "Админ", icon: "crown.fill", color: .orange) }
-                                else if m.me?.isMod == true { Pill(text: "Модератор", icon: "shield.fill", color: .blue) }
-                                if let r = m.me?.rating, (m.me?.ratingCnt ?? 0) > 0 { Pill(text: String(format: "%.1f", r), icon: "star.fill", color: .orange) }
-                            }
-                        }
-                    }
-                    .listRowBackground(Color.clear)
-                    HStack {
-                        stat("\(m.me?.reports ?? 0)", "отметок")
-                        Divider()
-                        stat("\(m.me?.confirms ?? 0)", "подтвердили")
-                        Divider()
-                        stat("\(m.me?.helps ?? 0)", "помощи")
-                    }
-                    .padding(.vertical, 4)
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(spacing: 16) {
+                    header
+                    quickGrid
+                    medalsStrip
+                    myHelpCard
+                    menu
+                    Text("Радар ДПС \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                        .font(.caption).foregroundStyle(.tertiary).padding(.top, 4)
                 }
-                Section {
-                    Button { am.profileSheet = "car" } label: {
-                        HStack(spacing: 12) {
-                            IconTile(icon: "car.fill", color: .blue, size: 32)
-                            VStack(alignment: .leading) {
-                                Text("Моя машина").foregroundStyle(.primary)
-                                Text([m.me?.car?.model, m.me?.car?.color, m.me?.car?.plate].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ").ifEmpty("Не указана")).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
-                        }
-                    }
-                    Button { am.profileSheet = "phone" } label: { row("phone.fill", .green, "Телефон", m.me?.phone ?? "Не указан") }
-                }
-                Section {
-                    DisclosureGroup(isExpanded: $histOpen) {
-                        if m.help.mine.isEmpty && m.help.history.isEmpty { Text("Пока пусто").foregroundStyle(.secondary) }
-                        ForEach(m.help.mine + m.help.history) { h in
-                            Button { m.tab = .help; m.openHelpId = h.id } label: { HelpRow(help: h).padding(.horizontal, -16) }.buttonStyle(.plain)
-                        }
-                    } label: {
-                        HStack(spacing: 12) { IconTile(icon: "tray.full.fill", color: .radar, size: 32); Text("Мои заявки и помощь"); Spacer(); Text("\(m.help.mine.count + m.help.history.count)").foregroundStyle(.secondary) }
-                    }
-                }
-                Section("Оповещения") {
-                    Toggle(isOn: $s.sound) { row("speaker.wave.2.fill", .pink, "Звук", nil) }
-                    Toggle(isOn: $s.voice) { row("waveform", .purple, "Голосовые подсказки", nil) }
-                    Toggle(isOn: $s.vibro) { row("iphone.radiowaves.left.and.right", .orange, "Вибрация", nil) }
-                    Picker(selection: $s.alertDist) { ForEach([300, 500, 800, 1000, 1500, 2000], id: \.self) { Text(Fmt.radius($0)).tag($0) } } label: { row("bell.badge.fill", .red, "Предупреждать за", nil) }
-                    Button { am.profileSheet = "voice" } label: { row("person.wave.2.fill", .indigo, "Голос и скорость речи", nil, chevron: true) }
-                    Toggle(isOn: Binding(get: { m.me?.helpNotify != false }, set: { v in Task { if let r: MeResp = try? await API.shared.patch("/api/me", ["helpNotify": v]) { m.me = r.me } } })) { row("sos", .red, "Просьбы о помощи рядом", nil) }
-                    Toggle(isOn: $s.background) { row("moon.fill", .teal, "Работать в фоне", "Оповещения при выключенном экране") }
-                        .onChange(of: s.background) { if s.background { LocationService.shared.requestAlways() }; LocationService.shared.applyBackground() }
-                }
-                Section("Карта и маршрут") {
-                    Toggle(isOn: $s.avoid) { row("shield.lefthalf.filled", .blue, "Объезжать ДПС", nil) }
-                    Toggle(isOn: $s.traffic) { row("car.2.fill", .orange, "Пробки", nil) }
-                    Toggle(isOn: $s.view3d) { row("view.3d", .cyan, "3D‑наклон", nil) }
-                    Toggle(isOn: $s.courseUp) { row("location.north.line", .green, "По направлению движения", nil) }
-                    Toggle(isOn: $s.osmCams) { row("camera.fill", .indigo, "Камеры OpenStreetMap", nil) }
-                    Toggle(isOn: $s.hudMirror) { row("rectangle.portrait.on.rectangle.portrait.angled", .gray, "Зеркальный HUD", nil) }
-                }
-                Section("Жесты") {
-                    Toggle(isOn: $s.shake) { row("hand.raised.fill", .brown, "Встряхнуть — отметить ДПС", nil) }
-                    Toggle(isOn: $s.compass) { row("safari.fill", .red, "Компас на стоянке", nil) }
-                    Toggle(isOn: $s.gestures) { row("hand.draw.fill", .mint, "Жесты на карте", nil) }
-                }
-                Section("Поездки и камера") {
-                    Button { am.profileSheet = "trips" } label: { row("chart.xyaxis.line", .blue, "Поездки и статистика", TripManager.shared.current != nil ? "Идёт поездка" : "\(TripManager.shared.history.count) поездок · \(Int(TripManager.shared.totalKm)) км", chevron: true) }
-                    Button { am.profileSheet = "signs" } label: { row("camera.viewfinder", .indigo, "Распознавание знаков", "Камера включается только здесь", chevron: true) }
-                }
-                Section("Достижения") {
-                    Button { am.profileSheet = "medals" } label: {
-                        HStack(spacing: 12) {
-                            Image("Medal-legend").resizable().scaledToFit().frame(width: 32, height: 32)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Медали и Game Center").foregroundStyle(.primary)
-                                Text("\(Achievements.shared.unlocked.count) из \(Achievements.medals.count) · таблица лидеров").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
-                        }
-                    }
-                }
-                Section {
-                    Toggle(isOn: Binding(get: { LiveRadar.shared.enabled }, set: { LiveRadar.shared.enabled = $0 })) { row("platter.filled.top.iphone", .black, "Dynamic Island и экран блокировки", "Live Activity во время поездки") }
-                    Toggle(isOn: Binding(get: { SharedStore.alertsOn }, set: { SharedStore.alertsOn = $0; ControlCenter.shared.reloadAllControls() })) { row("dot.radiowaves.left.and.right", .red, "Оповещения Радара", "Тот же переключатель есть в Пункте управления") }
-                } header: { Text("iPhone") } footer: { Text("Виджеты: удерживайте экран «Домой» → «+» → Радар ДПС. Кнопки в Пункт управления: смахните вниз → «+» → Радар ДПС. Siri: «Включи Радар ДПС», «Что впереди в Радар ДПС».") }
-                Section("Сообщество") {
-                    Button { am.profileSheet = "invites" } label: { row("person.badge.plus", .green, "Пригласить друзей", nil, chevron: true) }
-                    if let g = m.groupLink { Button { m.openTelegram(link: g) } label: { row("person.3.fill", .blue, "Группа водителей", nil, chevron: true) } }
-                    if let b = m.bot { Button { m.openTelegram(link: "https://t.me/\(b)") } label: { row("paperplane.fill", .cyan, "Открыть бота", "@" + b, chevron: true) } }
-                    Button { m.tab = .chats; m.openRoom = "admin" } label: { row("questionmark.bubble.fill", .orange, "Написать в поддержку", nil, chevron: true) }
-                }
-                if m.me?.isAdmin == true {
-                    Section {
-                        Button { am.profileSheet = "admin" } label: { row("crown.fill", .orange, "Админ‑панель", nil, chevron: true) }
-                    }
-                }
-                if IOSPush.base != nil {
-                    Section {
-                        Button { Task { m.show(await IOSPush.test() ? "Отправили проверочное уведомление" : "Не получилось: проверьте разрешение на уведомления", icon: "bell.badge") } } label: { row("bell.badge.fill", .red, "Проверить push‑уведомления", "Придёт с сервера Apple за несколько секунд", chevron: true) }
-                    }
-                }
-                Section("Документы") {
-                    Button { openURL(Server.address + "/terms") } label: { row("doc.text", .gray, "Пользовательское соглашение", nil, chevron: true) }
-                    Button { openURL(Server.address + "/privacy") } label: { row("lock.doc", .gray, "Политика конфиденциальности", nil, chevron: true) }
-                    Button { openURL(Server.address + "/consent") } label: { row("checkmark.shield", .gray, "Согласие на обработку данных", nil, chevron: true) }
-                }
-                Section {
-                    Button { am.profileSheet = "server" } label: { row("server.rack", .gray, "Сервер", Server.address.replacingOccurrences(of: "https://", with: ""), chevron: true) }
-                    Button("Выйти") { confirmLogout = true }
-                    Button("Удалить аккаунт", role: .destructive) { confirmDelete = true }
-                } footer: {
-                    Text("Радар ДПС \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))").frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+            }
+            .background(Color(.systemGroupedBackground))
+            .scrollIndicators(.hidden)
+            .refreshable { await m.refreshMe() }
+            .navigationTitle("Профиль")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: "settings") { Image(systemName: "gearshape") }.accessibilityLabel("Настройки")
                 }
             }
-            .listStyle(.insetGrouped)
-            .toolbar(.hidden, for: .navigationBar)
-            .refreshable { await m.refreshMe() }
+            .navigationDestination(for: String.self) { k in
+                if k == "settings" { SettingsScreen() }
+            }
             .sheet(item: Binding(get: { am.profileSheet.map { SheetKey(id: $0) } }, set: { am.profileSheet = $0?.id })) { k in
                 switch k.id {
                 case "car": CarEditView()
@@ -157,17 +59,227 @@ struct ProfileTab: View {
         }
     }
 
-    private func stat(_ v: String, _ l: String) -> some View {
-        VStack(spacing: 2) { Text(v).font(.title3.bold()); Text(l).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity)
+    private var header: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 14) {
+                Avatar(id: m.me?.id, name: m.me?.name ?? "?", size: 72)
+                    .overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 3))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(m.me?.name ?? "").font(.title2.bold()).lineLimit(1)
+                    if let u = m.me?.username, !u.isEmpty { Text("@" + u).font(.subheadline).opacity(0.85) }
+                    HStack(spacing: 6) {
+                        if m.me?.isAdmin == true { badge("Админ", "crown.fill") }
+                        else if m.me?.isMod == true { badge("Модератор", "shield.fill") }
+                        if let r = m.me?.rating, (m.me?.ratingCnt ?? 0) > 0 { badge(String(format: "%.1f", r), "star.fill") }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 0) {
+                stat("\(m.me?.reports ?? 0)", "отметок")
+                Rectangle().fill(.white.opacity(0.3)).frame(width: 1, height: 28)
+                stat("\(m.me?.confirms ?? 0)", "подтвердили")
+                Rectangle().fill(.white.opacity(0.3)).frame(width: 1, height: 28)
+                stat("\(m.me?.helps ?? 0)", "помогли")
+            }
+            .padding(.vertical, 10)
+            .background(.white.opacity(0.14), in: .rect(cornerRadius: 16))
+        }
+        .foregroundStyle(.white)
+        .padding(18)
+        .background(LinearGradient(colors: [Color.radar, Color.radarDeep], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 28))
+        .shadow(color: Color.radar.opacity(0.25), radius: 16, y: 8)
     }
 
-    private func row(_ icon: String, _ c: Color, _ title: String, _ sub: String?, chevron: Bool = false) -> some View {
+    private func badge(_ t: String, _ i: String) -> some View {
+        Label(t, systemImage: i).font(.caption.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4).background(.white.opacity(0.2), in: .capsule)
+    }
+
+    private func stat(_ v: String, _ l: String) -> some View {
+        VStack(spacing: 1) { Text(v).font(.title3.bold()).monospacedDigit(); Text(l).font(.caption2).opacity(0.85) }.frame(maxWidth: .infinity)
+    }
+
+    private var quickGrid: some View {
+        let car = [m.me?.car?.model, m.me?.car?.plate].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let tm = TripManager.shared
+        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            tile("car.fill", .blue, "Моя машина", car.isEmpty ? "Добавить" : car) { m.profileSheet = "car" }
+            tile("chart.xyaxis.line", .teal, "Поездки", tm.current != nil ? "Идёт поездка" : "\(Int(tm.totalKm)) км · \(tm.history.count)") { m.profileSheet = "trips" }
+            tile("person.badge.plus", .green, "Пригласить", "Из контактов или ссылкой") { m.profileSheet = "invites" }
+            tile("phone.fill", .orange, "Телефон", (m.me?.phone ?? "").ifEmpty("Не указан")) { m.profileSheet = "phone" }
+        }
+    }
+
+    private func tile(_ icon: String, _ c: Color, _ title: String, _ sub: String, _ a: @escaping () -> Void) -> some View {
+        Button { Haptic.light(); a() } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                IconTile(icon: icon, color: c, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+            .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var medalsStrip: some View {
+        let a = Achievements.shared
+        let list = Achievements.medals.sorted { (a.unlocked.contains($0.id) ? 0 : 1, -a.progress($0)) < (a.unlocked.contains($1.id) ? 0 : 1, -a.progress($1)) }
+        return Button { m.profileSheet = "medals" } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Медали").font(.headline).foregroundStyle(.primary)
+                    Text("\(a.unlocked.count) из \(Achievements.medals.count)").font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(list) { md in
+                            Image(md.image).resizable().scaledToFit().frame(width: 58, height: 58)
+                                .saturation(a.unlocked.contains(md.id) ? 1 : 0).opacity(a.unlocked.contains(md.id) ? 1 : 0.4)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+            .padding(14)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var myHelpCard: some View {
+        let all = m.help.mine + m.help.history
+        if !all.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Мои заявки и помощь").font(.headline)
+                    Spacer()
+                    Button("Все") { m.tab = .help }.font(.subheadline)
+                }
+                .padding(.horizontal, 14).padding(.top, 12)
+                ForEach(all.prefix(3)) { h in
+                    Button { m.tab = .help; m.openHelpId = h.id } label: { HelpRow(help: h) }.buttonStyle(.plain)
+                }
+            }
+            .padding(.bottom, 4)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+        }
+    }
+
+    private var menu: some View {
+        VStack(spacing: 0) {
+            NavigationLink(value: "settings") { MenuRow(icon: "gearshape.fill", color: .gray, title: "Настройки", sub: "Оповещения, голос, карта, iPhone") }
+            Divider().padding(.leading, 60)
+            if let g = m.groupLink {
+                Button { m.openTelegram(link: g) } label: { MenuRow(icon: "person.3.fill", color: .blue, title: "Группа водителей", sub: nil) }
+                Divider().padding(.leading, 60)
+            }
+            if let b = m.bot {
+                Button { m.openTelegram(link: "https://t.me/\(b)") } label: { MenuRow(icon: "paperplane.fill", color: .cyan, title: "Бот Радара", sub: "@" + b) }
+                Divider().padding(.leading, 60)
+            }
+            Button { m.tab = .chats; m.openRoom = "admin" } label: { MenuRow(icon: "questionmark.bubble.fill", color: .orange, title: "Поддержка", sub: nil) }
+            if m.me?.isAdmin == true {
+                Divider().padding(.leading, 60)
+                Button { m.profileSheet = "admin" } label: { MenuRow(icon: "crown.fill", color: .yellow, title: "Админ‑панель", sub: nil) }
+            }
+            Divider().padding(.leading, 60)
+            Button { confirmLogout = true } label: { MenuRow(icon: "rectangle.portrait.and.arrow.right", color: .red, title: "Выйти", sub: nil, chevron: false) }
+        }
+        .buttonStyle(.plain)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+        .overlay(alignment: .bottom) {
+            Button("Удалить аккаунт", role: .destructive) { confirmDelete = true }.font(.footnote).offset(y: 34)
+        }
+        .padding(.bottom, 30)
+    }
+}
+
+struct MenuRow: View {
+    let icon: String
+    let color: Color
+    let title: String
+    let sub: String?
+    var chevron = true
+    var body: some View {
         HStack(spacing: 12) {
-            IconTile(icon: icon, color: c, size: 32)
+            IconTile(icon: icon, color: color, size: 32)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).foregroundStyle(.primary)
-                if let sub { Text(sub).font(.caption).foregroundStyle(.secondary) }
+                if let sub { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
+            Spacer()
+            if chevron { Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary) }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .contentShape(Rectangle())
+    }
+}
+
+struct SettingsScreen: View {
+    @Environment(AppModel.self) private var m
+    @State private var taps = 0
+
+    var body: some View {
+        @Bindable var s = AppSettings.shared
+        Form {
+            Section {
+                Toggle(isOn: Binding(get: { SharedStore.alertsOn }, set: { SharedStore.alertsOn = $0; ControlCenter.shared.reloadAllControls() })) { row("dot.radiowaves.left.and.right", .red, "Оповещения о ДПС") }
+                Toggle(isOn: $s.sound) { row("speaker.wave.2.fill", .pink, "Звук") }
+                Toggle(isOn: $s.voice) { row("waveform", .purple, "Голос Милены") }
+                Toggle(isOn: $s.vibro) { row("iphone.radiowaves.left.and.right", .orange, "Вибрация") }
+                Picker(selection: $s.alertDist) { ForEach([300, 500, 800, 1000, 1500, 2000], id: \.self) { Text(Fmt.radius($0)).tag($0) } } label: { row("bell.badge.fill", .red, "Предупреждать за") }
+                Button { m.profileSheet = "voice" } label: { row("person.wave.2.fill", .indigo, "Голос, громкость, скорость", chevron: true) }
+            } header: { Text("Оповещения") }
+            Section {
+                Toggle(isOn: Binding(get: { m.me?.helpNotify != false }, set: { v in Task { if let r: MeResp = try? await API.shared.patch("/api/me", ["helpNotify": v]) { m.me = r.me } } })) { row("sos", .red, "Просьбы о помощи рядом") }
+                Toggle(isOn: $s.background) { row("moon.fill", .teal, "Работать в фоне") }
+                    .onChange(of: s.background) { if s.background { LocationService.shared.requestAlways() }; LocationService.shared.applyBackground() }
+                Toggle(isOn: Binding(get: { LiveRadar.shared.enabled }, set: { LiveRadar.shared.enabled = $0 })) { row("platter.filled.top.iphone", .black, "Dynamic Island") }
+                if IOSPush.base != nil {
+                    Button { Task { m.show(await IOSPush.test() ? "Отправили проверочное уведомление" : "Не получилось: проверьте разрешение на уведомления", icon: "bell.badge") } } label: { row("bell.badge.fill", .red, "Проверить уведомления", chevron: true) }
+                }
+            } header: { Text("Фон и уведомления") } footer: { Text("Виджеты и кнопки Пункта управления добавляются через «+» на экране «Домой» и в Пункте управления. Siri: «Включи Радар ДПС», «Что впереди в Радар ДПС».") }
+            Section("Карта и маршрут") {
+                Toggle(isOn: $s.avoid) { row("shield.lefthalf.filled", .blue, "Объезжать ДПС") }
+                Toggle(isOn: $s.traffic) { row("car.2.fill", .orange, "Пробки") }
+                Toggle(isOn: $s.view3d) { row("view.3d", .cyan, "3D‑наклон") }
+                Toggle(isOn: $s.courseUp) { row("location.north.line", .green, "По направлению движения") }
+                Toggle(isOn: $s.osmCams) { row("camera.fill", .indigo, "Камеры OpenStreetMap") }
+                Toggle(isOn: $s.hudMirror) { row("rectangle.portrait.on.rectangle.portrait.angled", .gray, "Зеркальный HUD") }
+                Button { m.profileSheet = "signs" } label: { row("camera.viewfinder", .indigo, "Распознавание знаков камерой", chevron: true) }
+            }
+            Section("Жесты") {
+                Toggle(isOn: $s.shake) { row("hand.raised.fill", .brown, "Встряхнуть — отметить ДПС") }
+                Toggle(isOn: $s.compass) { row("safari.fill", .red, "Компас на стоянке") }
+                Toggle(isOn: $s.gestures) { row("hand.draw.fill", .mint, "Жесты на карте") }
+            }
+            Section("Документы") {
+                Button { openURL(Server.address + "/terms") } label: { row("doc.text", .gray, "Пользовательское соглашение", chevron: true) }
+                Button { openURL(Server.address + "/privacy") } label: { row("lock.doc", .gray, "Политика конфиденциальности", chevron: true) }
+                Button { openURL(Server.address + "/consent") } label: { row("checkmark.shield", .gray, "Согласие на обработку данных", chevron: true) }
+            }
+            Section {} footer: {
+                Text("Версия \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                    .frame(maxWidth: .infinity)
+                    .onTapGesture { taps += 1; if taps >= 7 { taps = 0; m.profileSheet = "server" } }
+            }
+        }
+        .navigationTitle("Настройки")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ icon: String, _ c: Color, _ title: String, chevron: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            IconTile(icon: icon, color: c, size: 30)
+            Text(title).foregroundStyle(.primary)
             if chevron { Spacer(); Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary) }
         }
     }
@@ -336,6 +448,8 @@ struct InvitesView: View {
     @State private var busy = false
     @State private var share: String?
     @State private var count = 1
+    @State private var pickContact = false
+    @State private var draft: InviteDraft?
 
     var body: some View {
         NavigationStack {
@@ -346,6 +460,20 @@ struct InvitesView: View {
                             stat(s.total ?? 0, "создано"); Divider(); stat(s.used ?? 0, "вступили"); Divider(); stat(s.unused ?? 0, "свободно")
                         }
                     } footer: { Text("Каждая ссылка — одноразовая. Друг вступит в группу и сразу получит доступ к Радару. Лучшие пригласившие попадают в ежемесячный рейтинг.") }
+                }
+                Section {
+                    Button { pickContact = true } label: {
+                        HStack(spacing: 12) {
+                            IconTile(icon: "person.crop.circle.badge.plus", color: .green, size: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Пригласить из контактов").font(.headline).foregroundStyle(.primary)
+                                Text("Выберите друга — отправим ему ссылку в сообщении").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if busy { ProgressView() }
+                        }
+                    }
+                    .disabled(busy)
                 }
                 Section {
                     Stepper("Создать ссылок: \(count)", value: $count, in: 1...5)
@@ -373,6 +501,21 @@ struct InvitesView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } } }
             .task { await load() }
             .refreshable { await load() }
+            .sheet(isPresented: $pickContact) {
+                ContactPicker { name, phones in
+                    pickContact = false
+                    Task { await invite(name: name, phones: phones) }
+                }
+                .ignoresSafeArea()
+            }
+            .sheet(item: $draft) { d in
+                MessageComposer(recipients: d.phones, body: d.text) { sent in
+                    draft = nil
+                    if sent { Haptic.ok(); m.show("Приглашение отправлено", icon: "checkmark.circle.fill") }
+                    Task { await load() }
+                }
+                .ignoresSafeArea()
+            }
             .sheet(item: Binding(get: { share.map { SheetKey(id: $0) } }, set: { share = $0?.id })) { k in
                 ShareSheet(items: ["Присоединяйся к водителям нашего города — Радар ДПС: посты, камеры и помощь на дороге.\n" + k.id])
             }
@@ -382,6 +525,22 @@ struct InvitesView: View {
     private func stat(_ v: Int, _ l: String) -> some View { VStack { Text("\(v)").font(.title3.bold()); Text(l).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity) }
 
     private func load() async { data = try? await API.shared.get("/api/invites") }
+
+    private func invite(name: String, phones: [String]) async {
+        busy = true
+        defer { busy = false }
+        try? await Task.sleep(for: .milliseconds(500))
+        let free = data?.links.first { $0.used == nil }?.url
+        var link = free
+        if link == nil { link = await ContactInvite.newLink() }
+        guard let link else { m.show("Не удалось создать ссылку. Попробуйте позже"); return }
+        let text = ContactInvite.text(name: name, link: link)
+        if MFMessageComposeViewController.canSendText() {
+            draft = InviteDraft(phones: Array(phones.prefix(1)), text: text)
+        } else {
+            share = link
+        }
+    }
 
     private func create() async {
         busy = true; defer { busy = false }

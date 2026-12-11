@@ -172,6 +172,7 @@ struct LoginView: View {
                 Circle().fill(Color.radar.gradient).frame(width: 110, height: 110)
                 Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 50, weight: .bold)).foregroundStyle(.white)
             }
+            .onTapGesture(count: 5) { editServer = true }
             Text("Радар ДПС").font(.largeTitle.bold())
             Text("Посты ДПС, камеры и помощь на дороге от водителей вашего города")
                 .font(.headline).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -193,8 +194,6 @@ struct LoginView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.glassProminent).controlSize(.large).disabled(m.loginBusy)
-            Button("Адрес сервера: \(Server.address.isEmpty ? "не указан" : Server.address.replacingOccurrences(of: "https://", with: ""))") { editServer = true }
-                .font(.footnote).foregroundStyle(.secondary)
         }
         .padding(24)
         .sheet(isPresented: $editServer) { ServerView().presentationDetents([.medium, .large]) }

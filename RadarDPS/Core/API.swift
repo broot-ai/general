@@ -16,7 +16,12 @@ enum Server {
     static let key = "radar.server"
 
     static var address: String {
-        get { UserDefaults.standard.string(forKey: key) ?? "" }
+        get {
+            if let s = UserDefaults.standard.string(forKey: key), !s.isEmpty { return s }
+            let d = (Bundle.main.object(forInfoDictionaryKey: "RadarServer") as? String ?? "").trimmingCharacters(in: .whitespaces)
+            if d.isEmpty { return "" }
+            return d.lowercased().hasPrefix("http") ? d : "https://" + d
+        }
         set {
             var s = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if !s.isEmpty && !s.lowercased().hasPrefix("http") { s = "https://" + s }

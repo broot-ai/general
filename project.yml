@@ -75,6 +75,7 @@ targets:
           - fetch
           - remote-notification
         NSSupportsLiveActivities: true
+        RadarServer: ""
         NSSupportsLiveActivitiesFrequentUpdates: true
         NSLocationAlwaysUsageDescription: Чтобы предупреждать о постах ДПС рядом, даже когда приложение закрыто.
         LSApplicationQueriesSchemes:

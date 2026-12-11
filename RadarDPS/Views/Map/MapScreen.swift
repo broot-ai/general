@@ -22,7 +22,7 @@ struct MapScreen: View {
             VoiceCommandOverlay()
         }
         .sheet(item: $r.selected) { ReportSheet(report: $0).presentationDetents([.height(360), .medium]).presentationBackgroundInteraction(.enabled(upThrough: .height(360))) }
-        .sheet(isPresented: $r.showTypes) { TypePicker().presentationDetents([.height(430)]) }
+        .sheet(isPresented: $r.showTypes) { TypePicker().presentationDetents([.height(340)]).presentationDragIndicator(.visible) }
         .sheet(isPresented: $r.showSearch) { SearchSheet().presentationDetents([.large]) }
         .sheet(isPresented: $r.showLayers) { LayersSheet().presentationDetents([.medium, .large]) }
         .sheet(isPresented: Binding(get: { m.near.open }, set: { m.near.open = $0 })) { NearSheet().presentationDetents([.medium, .large]).presentationBackgroundInteraction(.enabled(upThrough: .medium)) }
@@ -388,29 +388,20 @@ struct SpeedView: View {
 
 struct ReportButton: View {
     @Environment(AppModel.self) private var m
-    @State private var pressed = false
     var body: some View {
-        VStack(spacing: 10) {
-            Button { m.radar.showTypes = true } label: {
-                Image(systemName: "plus").font(.system(size: 20, weight: .bold)).frame(width: 48, height: 48)
+        Button { Haptic.medium(); m.radar.showTypes = true } label: {
+            VStack(spacing: 2) {
+                Image(systemName: "light.beacon.max.fill").font(.system(size: 24, weight: .bold))
+                Text("Тут ДПС").font(.system(size: 11, weight: .heavy))
             }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
-            Button {
-                Task { await m.radar.report(type: "dps") }
-            } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "light.beacon.max.fill").font(.system(size: 26, weight: .bold))
-                    Text("Тут ДПС").font(.system(size: 11, weight: .heavy))
-                }
-                .foregroundStyle(.white)
-                .frame(width: 82, height: 82)
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.tint(Color.radar.opacity(0.9)).interactive(), in: .circle)
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in Haptic.heavy(); m.radar.showTypes = true })
+            .foregroundStyle(.white)
+            .frame(width: 76, height: 76)
+            .contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.tint(Color.radar.opacity(0.92)).interactive(), in: .circle)
+        .accessibilityLabel("Отметить ДПС")
+        .accessibilityHint("Откроет подтверждение")
     }
 }
 

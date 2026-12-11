@@ -64,41 +64,66 @@ struct ReportSheet: View {
 struct TypePicker: View {
     @Environment(AppModel.self) private var m
     @Environment(\.dismiss) private var dismiss
+    @State private var type = "dps"
+    @State private var addr: String?
+    @State private var sending = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Что на дороге?").font(.title2.bold())
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                ForEach(ReportType.all) { t in
-                    Button {
-                        dismiss()
-                        Task { await m.radar.report(type: t.id) }
-                    } label: {
-                        VStack(spacing: 8) {
-                            IconTile(icon: t.icon, color: t.color, size: 56)
-                            Text(t.name).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).foregroundStyle(.primary)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
-                    }
-                    .buttonStyle(.plain)
+        let t = ReportType.of(type)
+        VStack(spacing: 18) {
+            HStack(spacing: 14) {
+                IconTile(icon: t.icon, color: t.color, size: 56)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Отметить: \(t.name)").font(.title3.bold())
+                    Label(addr ?? "Определяю адрес…", systemImage: "location.fill").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Button {
-                    dismiss()
-                    m.radar.enterPick { c in Task { await m.radar.report(type: "dps", at: c) } }
-                } label: {
-                    VStack(spacing: 8) {
-                        IconTile(icon: "mappin.and.ellipse", color: .gray, size: 56)
-                        Text("Указать на карте").font(.footnote.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).foregroundStyle(.primary)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
-                }
-                .buttonStyle(.plain)
+                Spacer(minLength: 0)
             }
-            Text("Совет: встряхните телефон, чтобы быстро отметить ДПС. Удержание красной кнопки открывает это меню.")
-                .font(.footnote).foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(ReportType.all) { rt in
+                        Button { withAnimation(.snappy) { type = rt.id }; Haptic.select() } label: {
+                            Label(rt.name, systemImage: rt.icon)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(type == rt.id ? .white : .primary)
+                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                .background(type == rt.id ? rt.color : Color(.tertiarySystemFill), in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(type == rt.id ? .isSelected : [])
+                    }
+                }
+            }
+            Text("Отметку увидят водители рядом, и она пропадёт сама, когда её перестанут подтверждать.")
+                .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 10) {
+                Button {
+                    sending = true
+                    Task { await m.radar.report(type: type); sending = false; dismiss() }
+                } label: {
+                    HStack { if sending { ProgressView().tint(.white) }; Text("Подтвердить отметку").font(.headline) }
+                        .frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.glassProminent).tint(t.color).controlSize(.large).disabled(sending)
+                HStack(spacing: 10) {
+                    Button {
+                        let tp = type
+                        dismiss()
+                        m.radar.enterPick { c in Task { await m.radar.report(type: tp, at: c) } }
+                    } label: { Label("Другое место", systemImage: "mappin.and.ellipse").frame(maxWidth: .infinity) }
+                        .buttonStyle(.glass)
+                    Button("Отмена", role: .cancel) { dismiss() }.buttonStyle(.glass).frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+            }
         }
-        .padding(22)
+        .padding(20)
+        .task {
+            guard let c = await LocationService.shared.current(timeout: 6)?.coord ?? m.radar.mapCenter else { addr = "Место не определено"; return }
+            if let req = MKReverseGeocodingRequest(location: CLLocation(latitude: c.latitude, longitude: c.longitude)), let it = try? await req.mapItems.first {
+                addr = it.address?.shortAddress ?? it.name ?? "Рядом с вами"
+            } else { addr = m.radar.street.isEmpty ? "Рядом с вами" : m.radar.street }
+        }
     }
 }
 

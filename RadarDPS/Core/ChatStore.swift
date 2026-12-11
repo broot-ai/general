@@ -107,7 +107,7 @@ final class RoomChat {
     }
 
     func sendLocation() async {
-        guard let c = LocationService.shared.fix?.coord else { AppModel.shared.show("Жду геопозицию…"); return }
+        guard let c = await LocationService.shared.current()?.coord else { return }
         do { let r: ChatSendResp = try await API.shared.post("/api/chat", ["room": room, "kind": "loc", "lat": c.latitude, "lon": c.longitude]); appendSent(r) }
         catch { AppModel.shared.show(error.localizedDescription) }
     }

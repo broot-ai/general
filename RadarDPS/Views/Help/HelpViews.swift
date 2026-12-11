@@ -4,9 +4,10 @@ import MapKit
 
 struct HelpTab: View {
     @Environment(AppModel.self) private var m
-    @State private var openMine = true
-    @State private var openNear = true
-    @State private var openHist = false
+    @State private var mode = 0
+    @State private var preset: String?
+    @State private var filter: String?
+    @State private var histOpen = false
 
     var body: some View {
         @Bindable var am = m
@@ -14,56 +15,252 @@ struct HelpTab: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    if let a = h.activeOwn { ActiveHelpCard(help: a) }
-                    if let a = h.helpingNow { ActiveHelpCard(help: a) }
-                    Accordion(title: "Мои заявки", icon: "tray.full.fill", count: h.mine.count, open: $openMine) {
-                        if h.mine.isEmpty { emptyRow("Активных заявок нет") }
-                        ForEach(h.mine) { x in HelpRow(help: x).onTapGesture { m.openHelpId = x.id } }
+                    Picker("", selection: $mode) {
+                        Text("Мне нужна помощь").tag(0)
+                        Text("Помочь другим").tag(1)
                     }
-                    Accordion(title: "Помощь рядом", icon: "sos", count: h.open.count, open: $openNear) {
-                        if h.open.isEmpty { emptyRow(h.loaded ? "Рядом никто не просит помощи. Отлично!" : "Загрузка…") }
-                        ForEach(h.open) { x in HelpRow(help: x).onTapGesture { m.openHelpId = x.id } }
-                    }
-                    Accordion(title: "История", icon: "clock.arrow.circlepath", count: h.history.count, open: $openHist) {
-                        if h.history.isEmpty { emptyRow("Пока пусто") }
-                        ForEach(h.history) { x in HelpRow(help: x).onTapGesture { m.openHelpId = x.id } }
-                    }
-                    Toggle(isOn: Binding(get: { m.me?.helpNotify != false }, set: { v in Task { await setNotify(v) } })) {
-                        Label("Уведомлять о просьбах рядом", systemImage: "bell.badge.fill")
-                    }
-                    .cardStyle()
-                    Color.clear.frame(height: 90)
+                    .pickerStyle(.segmented)
+                    .padding(.top, 4)
+                    if mode == 0 { needView } else { helpView }
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .padding(.bottom, 24)
+                .animation(.snappy, value: mode)
             }
             .background(Color(.systemGroupedBackground))
+            .scrollIndicators(.hidden)
             .refreshable { await h.load() }
-            .safeAreaInset(edge: .bottom) {
-                if h.activeOwn == nil {
-                    Button { am.showHelpCreate = true } label: {
-                        Label("Попросить помощь", systemImage: "sos").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
-                    }
-                    .buttonStyle(.glassProminent).controlSize(.large)
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-                }
-            }
-            .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $am.showHelpCreate) { HelpCreateView() }
+            .navigationTitle("Помощь на дороге")
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $am.showHelpCreate, onDismiss: { preset = nil }) { HelpCreateView(preset: preset) }
             .sheet(item: Binding(get: { m.openHelpId.map { IdBox(id: $0) } }, set: { m.openHelpId = $0?.id })) { b in
                 HelpDetailView(id: b.id).presentationDetents([.large])
             }
             .sheet(item: Binding(get: { h.shareItem }, set: { h.shareItem = $0 })) { s in ShareSheet(items: [s.text]) }
+            .onAppear { if h.helpingNow != nil && h.activeOwn == nil { mode = 1 } }
         }
     }
 
-    private func emptyRow(_ t: String) -> some View {
-        Text(t).font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 14)
+    @ViewBuilder private var needView: some View {
+        let h = m.help
+        if let a = h.activeOwn {
+            HelpProgressCard(help: a)
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: "sos.circle.fill").font(.system(size: 40)).foregroundStyle(.white, Color.radar)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Что случилось?").font(.title3.bold())
+                        Text("Выберите — водители рядом получат уведомление").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(HelpType.all) { t in
+                        Button { preset = t.id; m.showHelpCreate = true; Haptic.light() } label: {
+                            HStack(spacing: 10) {
+                                IconTile(icon: t.icon, color: t.color, size: 36)
+                                Text(t.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).multilineTextAlignment(.leading).lineLimit(2)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, minHeight: 58)
+                            .background(Color(.tertiarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(16)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 24))
+
+            Button { phoneCall("112") } label: {
+                HStack(spacing: 12) {
+                    IconTile(icon: "phone.fill", color: .red, size: 36)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Экстренный вызов 112").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                        Text("Если есть пострадавшие или угроза жизни").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                }
+                .padding(14)
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+            }
+            .buttonStyle(.plain)
+        }
+        let mine = h.history.filter { $0.isOwn }
+        if !mine.isEmpty { historyCard("Мои прошлые заявки", mine) }
+    }
+
+    @ViewBuilder private var helpView: some View {
+        let h = m.help
+        if let a = h.helpingNow { HelpProgressCard(help: a) }
+        Toggle(isOn: Binding(get: { m.me?.helpNotify != false }, set: { v in Task { await setNotify(v) } })) {
+            Label("Сообщать о просьбах рядом", systemImage: "bell.badge.fill")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+        let list = h.open.filter { filter == nil || $0.type == filter }.sorted { ($0.dist ?? 1e9) < ($1.dist ?? 1e9) }
+        if !h.open.isEmpty {
+            Map(initialPosition: .automatic) {
+                ForEach(h.open) { x in
+                    Annotation(x.typeName ?? x.kind.name, coordinate: x.coord) {
+                        Image(systemName: x.kind.icon).font(.caption.bold()).foregroundStyle(.white).frame(width: 30, height: 30)
+                            .background(x.kind.color, in: .circle).overlay(Circle().stroke(.white, lineWidth: 2))
+                            .onTapGesture { m.openHelpId = x.id }
+                    }
+                }
+                UserAnnotation()
+            }
+            .frame(height: 180)
+            .clipShape(.rect(cornerRadius: 22))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip("Все", nil)
+                    ForEach(HelpType.all.filter { t in h.open.contains { $0.type == t.id } }) { t in chip(t.name, t.id) }
+                }
+            }
+        }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Просят помощи рядом").font(.headline)
+                Spacer()
+                Text("\(list.count)").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)
+            if list.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "checkmark.seal.fill").font(.title).foregroundStyle(.green)
+                    Text(h.loaded ? "Рядом никто не просит помощи" : "Загружаю…").font(.subheadline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 22)
+            }
+            ForEach(list) { x in
+                Button { m.openHelpId = x.id } label: { HelpRow(help: x) }.buttonStyle(.plain)
+                if x.id != list.last?.id { Divider().padding(.leading, 70) }
+            }
+        }
+        .padding(.bottom, 6)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+        let helped = h.history.filter { $0.isHelping }
+        if !helped.isEmpty { historyCard("Кому я помог", helped) }
+    }
+
+    private func chip(_ t: String, _ id: String?) -> some View {
+        Button { withAnimation(.snappy) { filter = id }; Haptic.select() } label: {
+            Text(t).font(.subheadline.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 7)
+                .foregroundStyle(filter == id ? .white : .primary)
+                .background(filter == id ? Color.radar : Color(.secondarySystemGroupedBackground), in: .capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func historyCard(_ title: String, _ list: [Help]) -> some View {
+        VStack(spacing: 0) {
+            Button { withAnimation(.snappy) { histOpen.toggle() } } label: {
+                HStack {
+                    Text(title).font(.headline).foregroundStyle(.primary)
+                    Text("\(list.count)").foregroundStyle(.secondary)
+                    Spacer()
+                    Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(.secondary).rotationEffect(.degrees(histOpen ? 0 : -90))
+                }
+                .padding(16).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if histOpen {
+                ForEach(list) { x in Button { m.openHelpId = x.id } label: { HelpRow(help: x) }.buttonStyle(.plain) }
+            }
+        }
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
     }
 
     private func setNotify(_ v: Bool) async {
         if let r: MeResp = try? await API.shared.patch("/api/me", ["helpNotify": v]) { m.me = r.me }
         else { m.me?.helpNotify = v }
+    }
+}
+
+struct HelpProgressCard: View {
+    let help: Help
+    @Environment(AppModel.self) private var m
+
+    private var step: Int {
+        switch help.status {
+        case "open": return 0
+        case "accepted": return 1
+        case "arrived": return 2
+        case "done": return 3
+        default: return 0
+        }
+    }
+
+    var body: some View {
+        let steps = help.isOwn ? ["Отправлено", "Едут к вам", "На месте", "Готово"] : ["Принято", "Вы в пути", "На месте", "Готово"]
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                IconTile(icon: help.kind.icon, color: help.kind.color, size: 46)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(help.isOwn ? "Ваша заявка" : "Вы помогаете").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(help.typeName ?? help.kind.name).font(.headline)
+                }
+                Spacer()
+                if let e = (help.isOwn ? help.helper?.eta : nil), help.status == "accepted" {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(Fmt.time(e)).font(.title3.bold()).foregroundStyle(.blue)
+                        Text("до приезда").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            HStack(spacing: 0) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
+                    VStack(spacing: 6) {
+                        ZStack {
+                            Circle().fill(i <= step ? help.kind.color : Color(.tertiarySystemFill)).frame(width: 22, height: 22)
+                            if i < step { Image(systemName: "checkmark").font(.caption2.bold()).foregroundStyle(.white) }
+                            else if i == step { Circle().fill(.white).frame(width: 8, height: 8) }
+                        }
+                        Text(s).font(.caption2.weight(i == step ? .bold : .regular)).foregroundStyle(i <= step ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .background(alignment: .top) {
+                        if i < steps.count - 1 {
+                            Rectangle().fill(i < step ? help.kind.color : Color(.tertiarySystemFill)).frame(height: 3).offset(x: 40, y: 9.5).padding(.horizontal, 14)
+                        }
+                    }
+                }
+            }
+            if help.status == "open", help.isOwn {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Ищем водителя рядом" + (help.notified.map { " · уведомили \($0)" } ?? "")).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            let other = help.isOwn ? help.helper : help.owner
+            if let p = other, help.status != "open" {
+                HStack(spacing: 10) {
+                    Avatar(id: p.id, name: p.name ?? "В", size: 38)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(p.name ?? "Водитель").font(.subheadline.weight(.semibold))
+                        Text([p.car, p.color, p.plate].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ").ifEmpty(help.addr ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                }
+            }
+            HStack(spacing: 8) {
+                if help.status != "open" {
+                    Button { CallManager.shared.call(helpId: help.id) } label: { Label("Позвонить", systemImage: "phone.fill").frame(maxWidth: .infinity) }.buttonStyle(.glassProminent).tint(.green)
+                    Button { m.tab = .chats; m.openRoom = "h\(help.id)" } label: { Image(systemName: "bubble.left.fill").frame(width: 30) }.buttonStyle(.glass)
+                }
+                if help.isHelping && help.status == "accepted" {
+                    Button { m.radar.choose(SearchItem(name: help.typeName ?? "Заявка", addr: help.addr, lat: help.lat, lon: help.lon)); m.help.autoNav = true } label: { Image(systemName: "location.north.line.fill").frame(width: 30) }.buttonStyle(.glass)
+                }
+                Button { m.openHelpId = help.id } label: { Text(help.status == "open" ? "Подробнее" : "Ещё").frame(maxWidth: help.status == "open" ? .infinity : nil) }.buttonStyle(.glass)
+            }
+            .controlSize(.large)
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(help.kind.color.opacity(0.35), lineWidth: 1.5))
     }
 }
 
@@ -361,6 +558,7 @@ struct AcceptView: View {
 }
 
 struct HelpCreateView: View {
+    var preset: String? = nil
     @Environment(AppModel.self) private var m
     @Environment(\.dismiss) private var dismiss
     @State private var d = HelpDraft()
@@ -456,6 +654,7 @@ struct HelpCreateView: View {
                 }
                 d.phone = m.me?.phone ?? ""
                 if Demo.on { d.type = "fuel"; d.answers = ["fuel": "АИ-95"]; d.pm = "sum"; d.price = "500" }
+                if let preset, d.type.isEmpty { d.type = preset }
             }
         }
     }

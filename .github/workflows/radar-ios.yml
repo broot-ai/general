@@ -85,7 +85,7 @@ jobs:
           xcrun simctl privacy "$UDID" grant microphone ru.radardps.app || true
           mkdir -p shots
           xcrun simctl launch "$UDID" ru.radardps.app -demo map; sleep 25
-          SHOTS="${ONLY:-map profile trips}"
+          SHOTS="${ONLY:-map types active help chats chat profile medals invites}"
           [ "$ONLY" = "all" ] && SHOTS="login map drive report types search route nav layers hud near help helpnew helpdetail accept active call chats chat profile car voice invites admin medals"
           for s in $SHOTS; do
             for theme in light dark; do
@@ -97,7 +97,7 @@ jobs:
             done
           done
           xcrun simctl ui "$UDID" appearance dark || true
-          for s in w-splash w-small w-medium w-lock w-island-compact w-island-expanded w-island-urgent w-control; do
+          for s in ; do
             xcrun simctl terminate "$UDID" ru.radardps.app 2>/dev/null || true
             xcrun simctl launch "$UDID" ru.radardps.app -demo "$s"
             if [ "$s" = "w-splash" ]; then sleep 3; else sleep 6; fi

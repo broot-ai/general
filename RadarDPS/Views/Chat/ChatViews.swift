@@ -5,24 +5,51 @@ import MapKit
 struct ChatsTab: View {
     @Environment(AppModel.self) private var m
     @State private var path: [String] = []
+    @State private var query = ""
 
     var body: some View {
         let c = m.chats
+        let rooms = c.rooms.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || (c.preview($0.last)).localizedCaseInsensitiveContains(query) }
+        let main = rooms.filter { $0.kind == "main" }
+        let rest = rooms.filter { $0.kind != "main" }
         NavigationStack(path: $path) {
             List {
-                Section {
-                    HStack(spacing: 16) {
-                        Label("\(c.members) водителей", systemImage: "person.3.fill")
-                        Label("\(c.online) онлайн", systemImage: "circle.fill").foregroundStyle(.green)
+                if let r = main.first {
+                    Section {
+                        NavigationLink(value: r.room) {
+                            HStack(spacing: 14) {
+                                IconTile(icon: "person.3.fill", color: .radar, size: 52).clipShape(Circle())
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(r.title).font(.headline)
+                                        Spacer()
+                                        if let u = r.unread, u > 0 { Text("\(u)").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 7).frame(minHeight: 22).background(Color.radar, in: .capsule) }
+                                    }
+                                    HStack(spacing: 10) {
+                                        Label("\(c.members)", systemImage: "person.2.fill")
+                                        Label("\(c.online) онлайн", systemImage: "circle.fill").foregroundStyle(.green)
+                                    }
+                                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                    Text((r.lastName.map { $0 + ": " } ?? "") + c.preview(r.last)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            .padding(.vertical, 6)
+                        }
                     }
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                    .listRowBackground(Color.clear)
                 }
                 Section {
-                    ForEach(c.rooms) { r in
+                    if rest.isEmpty {
+                        Text(query.isEmpty ? "Здесь появятся переписки по заявкам о помощи и с поддержкой" : "Ничего не найдено").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    ForEach(rest) { r in
                         NavigationLink(value: r.room) { RoomRow(room: r) }
+                            .swipeActions(edge: .leading) {
+                                if (r.unread ?? 0) > 0, let last = r.last?.id {
+                                    Button { c.setRead(r.room, last) } label: { Label("Прочитано", systemImage: "envelope.open.fill") }.tint(.blue)
+                                }
+                            }
                     }
-                }
+                } header: { if !rest.isEmpty { Text("Личные и заявки") } }
                 if let g = m.groupLink {
                     Section {
                         Button { m.openTelegram(link: g) } label: { Label("Группа водителей в Telegram", systemImage: "paperplane.fill") }
@@ -30,9 +57,12 @@ struct ChatsTab: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .listSectionSpacing(14)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Поиск по чатам")
             .refreshable { await c.loadRooms() }
+            .navigationTitle("Чаты")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: String.self) { ChatRoomView(room: $0) }
-            .toolbar(path.isEmpty ? .hidden : .visible, for: .navigationBar)
         }
         .onChange(of: m.openRoom) { open() }
         .onAppear { open() }
@@ -141,7 +171,7 @@ struct ChatRoomView: View {
     @ViewBuilder private func content(_ c: RoomChat) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 4) {
+                LazyVStack(spacing: 2) {
                     if !c.noMore && c.loaded {
                         ProgressView().padding().onAppear { Task { await c.loadOlder() } }
                     }
@@ -150,7 +180,9 @@ struct ChatRoomView: View {
                             Text(Fmt.dayLabel(msg.c)).font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 4)
                                 .glassEffect(.regular, in: .capsule).padding(.vertical, 6)
                         }
-                        MessageView(msg: msg, chat: c, onReply: { replyTo = msg; focus = true }, onEdit: { editing = msg; text = msg.t; focus = true }, onPhoto: { photoView = $0 })
+                        let prev = i > 0 ? c.msgs[i - 1] : nil
+                        let next = i + 1 < c.msgs.count ? c.msgs[i + 1] : nil
+                        MessageView(msg: msg, chat: c, first: !MessageView.same(prev, msg), last: !MessageView.same(msg, next), onReply: { replyTo = msg; focus = true }, onEdit: { editing = msg; text = msg.t; focus = true }, onPhoto: { photoView = $0 })
                             .id(msg.id)
                     }
                 }
@@ -278,12 +310,26 @@ struct PinnedHelp: View {
 struct MessageView: View {
     let msg: ChatMsg
     let chat: RoomChat
+    var first = true
+    var last = true
     let onReply: () -> Void
     let onEdit: () -> Void
     let onPhoto: (Int) -> Void
     @Environment(AppModel.self) private var m
 
     static let emojis = ["👍", "❤️", "🔥", "😂", "😮", "😢", "👎", "🚓"]
+
+    static func same(_ a: ChatMsg?, _ b: ChatMsg?) -> Bool {
+        guard let a, let b, a.k != "sys", b.k != "sys", a.k != "bot", b.k != "bot" else { return false }
+        return a.u == b.u && abs(b.c - a.c) < 300 && Calendar.current.isDate(a.c.date, inSameDayAs: b.c.date)
+    }
+
+    private var shape: UnevenRoundedRectangle {
+        let big: CGFloat = 18, small: CGFloat = 6
+        return mine
+            ? UnevenRoundedRectangle(topLeadingRadius: big, bottomLeadingRadius: big, bottomTrailingRadius: last ? small : big, topTrailingRadius: first ? big : small)
+            : UnevenRoundedRectangle(topLeadingRadius: first ? big : small, bottomLeadingRadius: last ? small : big, bottomTrailingRadius: big, topTrailingRadius: big)
+    }
 
     private var mine: Bool { msg.u == m.me?.id && msg.k != "bot" && msg.k != "sys" }
 
@@ -293,7 +339,9 @@ struct MessageView: View {
         } else {
             HStack(alignment: .bottom, spacing: 6) {
                 if mine { Spacer(minLength: 50) }
-                else if msg.k != "bot" { Avatar(id: msg.u, name: chat.name(msg.u), size: 30) }
+                else if msg.k != "bot" {
+                    if last { Avatar(id: msg.u, name: chat.name(msg.u), size: 30) } else { Color.clear.frame(width: 30, height: 1) }
+                }
                 VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
                     bubble
                     if let re = msg.re, !re.isEmpty {
@@ -309,6 +357,7 @@ struct MessageView: View {
                 }
                 if !mine { Spacer(minLength: 50) }
             }
+            .padding(.top, first ? 6 : 0)
             .contextMenu { if !msg.deleted { menu } } preview: { bubble.padding(6) }
         }
     }
@@ -334,7 +383,7 @@ struct MessageView: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                if !mine && msg.k != "bot" { Text(chat.name(msg.u)).font(.caption.weight(.semibold)).foregroundStyle(Avatar.colors[abs(msg.u ?? 0) % Avatar.colors.count]) }
+                if !mine && msg.k != "bot" && first { Text(chat.name(msg.u)).font(.caption.weight(.semibold)).foregroundStyle(Avatar.colors[abs(msg.u ?? 0) % Avatar.colors.count]) }
                 if let r = msg.r, let rm = chat.replies[String(r)] {
                     HStack(spacing: 6) {
                         Rectangle().fill(Color.radar).frame(width: 3)
@@ -348,12 +397,16 @@ struct MessageView: View {
                 bodyContent
                 HStack(spacing: 4) {
                     Spacer(minLength: 0)
-                    if msg.edited { Text("изм.").font(.caption2).foregroundStyle(.secondary) }
-                    Text(Fmt.clock(msg.c)).font(.caption2).foregroundStyle(.secondary)
+                    if msg.edited { Text("изм.").font(.caption2) }
+                    Text(Fmt.clock(msg.c)).font(.caption2)
+                    if mine { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
                 }
+                .foregroundStyle(mine ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.secondary))
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(mine ? Color.radar.opacity(0.18) : Color(.systemBackground).opacity(0.92), in: .rect(cornerRadius: 20))
+            .foregroundStyle(mine ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .tint(mine ? .white : Color.radar)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(mine ? AnyShapeStyle(LinearGradient(colors: [Color.radar, Color.radarDeep], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color(.systemBackground).opacity(0.95)), in: shape)
             .frame(maxWidth: 300, alignment: mine ? .trailing : .leading)
         }
     }

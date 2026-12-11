@@ -105,7 +105,7 @@ final class NearStore: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate 
     }
 
     func send(kind: String, text: String = "") async -> Bool {
-        guard let f = LocationService.shared.fix else { AppModel.shared.show("Жду геопозицию…"); return false }
+        guard let f = await LocationService.shared.current() else { return false }
         var b: [String: Any] = ["lat": f.coord.latitude, "lon": f.coord.longitude, "h": f.course, "kind": kind, "text": text.trimmed, "road": road]
         if let r = replyTo { b["reply"] = r.id }
         do {
@@ -180,7 +180,7 @@ final class NearStore: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate 
         Audio.activate()
         guard send else { Tones.shared.radio("tail"); return }
         guard dur >= 0.6, let data = try? Data(contentsOf: recURL), !data.isEmpty else { AppModel.shared.show("Слишком коротко — удерживайте кнопку"); Haptic.warn(); return }
-        guard let f = LocationService.shared.fix else { AppModel.shared.show("Жду геопозицию…"); return }
+        guard let f = await LocationService.shared.current() else { return }
         Tones.shared.radio("end")
         var fields = ["lat": String(f.coord.latitude), "lon": String(f.coord.longitude), "h": String(Int(f.course)), "dur": String(Int(dur.rounded())), "road": road, "kind": "voice"]
         if let rp = replyTo { fields["reply"] = String(rp.id) }

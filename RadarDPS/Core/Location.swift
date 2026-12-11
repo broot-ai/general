@@ -69,7 +69,9 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         authorized = true
         denied = false
         applyBackground()
+        if fix == nil, let l = mgr.location, Date().timeIntervalSince(l.timestamp) < 600 { ingest(l) }
         mgr.startUpdatingLocation()
+        mgr.requestLocation()
         if CLLocationManager.headingAvailable() { mgr.startUpdatingHeading() }
         startShake()
     }
@@ -103,7 +105,39 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in self.compassHeading = v }
     }
 
-    nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
+    nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
+        let code = (error as? CLError)?.code
+        Task { @MainActor in
+            if code == .denied { self.denied = true; self.authorized = false }
+            else if self.authorized { self.mgr.startUpdatingLocation() }
+        }
+    }
+
+    func current(timeout: Double = 10) async -> Fix? {
+        if let fix { return fix }
+        if Demo.on { return fix }
+        switch mgr.authorizationStatus {
+        case .denied, .restricted:
+            denied = true
+            AppModel.shared.show("Нет доступа к геопозиции", icon: "location.slash", actions: [Toast.Action(label: "Настройки") { openURL(UIApplication.openSettingsURLString) }], seconds: 6)
+            return nil
+        case .notDetermined:
+            mgr.requestWhenInUseAuthorization()
+        default:
+            mgr.startUpdatingLocation()
+            mgr.requestLocation()
+        }
+        let start = Date()
+        while Date().timeIntervalSince(start) < timeout {
+            if let fix { return fix }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        if let l = mgr.location {
+            return Fix(coord: l.coordinate, speed: max(0, l.speed), course: max(0, l.course), acc: l.horizontalAccuracy, time: l.timestamp)
+        }
+        AppModel.shared.show("Не удалось определить место. Выйдите под открытое небо или проверьте, включена ли геолокация", icon: "location.slash", seconds: 6)
+        return nil
+    }
 
     func inject(_ coord: CLLocationCoordinate2D, speed: Double, course: Double) {
         let l = CLLocation(coordinate: coord, altitude: 0, horizontalAccuracy: 5, verticalAccuracy: 5, course: course, speed: speed, timestamp: Date())
@@ -111,7 +145,7 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     }
 
     private func ingest(_ l: CLLocation) {
-        guard l.horizontalAccuracy >= 0, l.horizontalAccuracy < 200 else { return }
+        guard l.horizontalAccuracy >= 0, l.horizontalAccuracy < (last == nil ? 3000 : 300) else { return }
         var speed = l.speed >= 0 && l.speed < 70 ? l.speed : -1
         if let last {
             let dt = l.timestamp.timeIntervalSince(last.time)
