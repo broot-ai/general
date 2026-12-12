@@ -43,14 +43,11 @@ struct ReportSheet: View {
                     .buttonStyle(.glass).controlSize(.large).disabled(r.mine == true || r.my == -1)
                 }
             }
-            HStack(spacing: 12) {
-                Button { m.radar.choose(SearchItem(name: t.name, addr: r.addr, lat: r.lat, lon: r.lon)); dismiss() } label: { Label("Маршрут", systemImage: "arrow.triangle.turn.up.right.diamond.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass)
-                Button { share = true } label: { Label("Поделиться", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass)
+            HStack(spacing: 10) {
+                actionTile("arrow.triangle.turn.up.right.diamond.fill", "Маршрут", .blue) { m.radar.choose(SearchItem(name: t.name, addr: r.addr, lat: r.lat, lon: r.lon)); dismiss() }
+                actionTile("square.and.arrow.up", "Поделиться", .primary) { share = true }
                 if r.mine == true || m.me?.isMod == true {
-                    Button(role: .destructive) { Task { await m.radar.remove(r.id) } } label: { Image(systemName: "trash").frame(width: 30) }
-                        .buttonStyle(.glass)
+                    actionTile("trash", "Удалить", .red) { Task { await m.radar.remove(r.id) } }
                 }
             }
         }
@@ -58,6 +55,21 @@ struct ReportSheet: View {
         .sheet(isPresented: $share) {
             ShareSheet(items: ["\(t.name): \(r.addr ?? "")\nhttps://maps.apple.com/?ll=\(r.lat),\(r.lon)\n" + (AppModel.shared.bot.map { "https://t.me/\($0)?startapp=r\(r.id)" } ?? "")])
         }
+    }
+}
+
+extension ReportSheet {
+    func actionTile(_ icon: String, _ title: String, _ c: Color, _ a: @escaping () -> Void) -> some View {
+        Button { Haptic.light(); a() } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
+                Text(title).font(.caption.weight(.medium)).lineLimit(1)
+            }
+            .foregroundStyle(c)
+            .frame(maxWidth: .infinity).padding(.vertical, 10)
+            .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
     }
 }
 

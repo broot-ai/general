@@ -113,6 +113,7 @@ struct MapScreen: View {
             UserAnnotation()
         }
         .mapStyle(mapStyle)
+        .tint(Color(hex: 0x0A84FF))
         .mapControls { MapScaleView(scope: mapScope) }
         .safeAreaPadding(.top, 70)
         .safeAreaPadding(.bottom, r.route != nil || r.point != nil ? 230 : 128)
@@ -188,7 +189,8 @@ struct MapScreen: View {
                     rightColumn
                 }
                 .padding(.trailing, 12)
-                .padding(.top, r.nav ? 150 : 70)
+                .padding(.top, r.nav ? 168 : (r.alert != nil || (WeatherRoad.shared.warning?.level ?? 0) >= 2 ? 150 : 70))
+                .animation(.snappy, value: r.alert)
                 .frame(maxHeight: .infinity, alignment: .top)
 
                 VStack(spacing: 10) {
