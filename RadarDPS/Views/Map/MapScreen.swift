@@ -7,6 +7,7 @@ struct MapScreen: View {
     @State private var camHeading: Double = 0
     @State private var camDistance: Double = 3000
     @State private var mapReady = false
+    @State private var selection: Int?
     @Namespace private var mapScope
 
     private var r: RadarStore { m.radar }
@@ -27,7 +28,15 @@ struct MapScreen: View {
         .sheet(isPresented: $r.showLayers) { LayersSheet().presentationDetents([.medium, .large]) }
         .sheet(isPresented: Binding(get: { m.near.open }, set: { m.near.open = $0 })) { NearSheet().presentationDetents([.medium, .large]).presentationBackgroundInteraction(.enabled(upThrough: .medium)) }
         .fullScreenCover(isPresented: $r.hud) { HUDView() }
-        .onChange(of: loc.fix) { _, f in follow(f) }
+        .onChange(of: selection) { _, v in
+            guard let v else { return }
+            Haptic.light()
+            if v > 0, let rep = r.reports.first(where: { $0.id == v }) { r.selected = rep }
+            else if v < 0 { m.tab = .help; m.openHelpId = -v }
+            selection = nil
+        }
+        .onChange(of: loc.driving) { if r.follow { recenter() } }
+        .onChange(of: r.nav) { if r.follow { recenter() } }
         .onChange(of: r.recenterTick) { recenter() }
         .onChange(of: r.fitTick) { fitRoute() }
         .onChange(of: s.courseUp) { recenter() }
@@ -35,7 +44,7 @@ struct MapScreen: View {
     }
 
     private var map: some View {
-        Map(position: $position, interactionModes: .all, scope: mapScope) {
+        Map(position: $position, interactionModes: .all, selection: $selection, scope: mapScope) {
             if !r.rangePolygon.isEmpty {
                 MapPolygon(coordinates: r.rangePolygon).foregroundStyle(Color.blue.opacity(0.12)).stroke(.blue.opacity(0.6), lineWidth: 2)
             }
@@ -51,27 +60,24 @@ struct MapScreen: View {
                     }
                 }
                 if let d = r.dest?.coord {
-                    Annotation(r.dest?.name ?? "", coordinate: d, anchor: .bottom) {
-                        Image(systemName: "flag.checkered.circle.fill").font(.system(size: 34)).foregroundStyle(.white, Color.radar).shadow(radius: 3)
-                    }
+                    Marker(r.dest?.name ?? "Финиш", systemImage: "flag.checkered", coordinate: d).tint(Color.radar)
                 }
             }
             ForEach(r.reports) { rep in
-                Annotation(rep.kind.name, coordinate: rep.coord, anchor: .bottom) {
-                    ReportPin(rep: rep, selected: r.selected?.id == rep.id)
-                        .onTapGesture { Haptic.light(); r.selected = rep }
-                }
-                .annotationTitles(.hidden)
+                Marker(rep.kind.name, systemImage: rep.kind.icon, coordinate: rep.coord)
+                    .tint(rep.kind.color)
+                    .tag(rep.id)
             }
             if s.osmCams {
                 ForEach(r.cams) { c in
                     Annotation(c.title, coordinate: c.coord) {
                         ZStack {
-                            Circle().fill(.white).frame(width: 26, height: 26)
-                            Circle().fill(Color(hex: 0x5856D6)).frame(width: 22, height: 22)
-                            if let ms = c.ms { Text("\(ms)").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white) }
-                            else { Image(systemName: "camera.fill").font(.system(size: 10)).foregroundStyle(.white) }
+                            Circle().fill(Color(hex: 0x5856D6)).frame(width: 20, height: 20)
+                            if let ms = c.ms { Text("\(ms)").font(.system(size: 8, weight: .heavy)).foregroundStyle(.white) }
+                            else { Image(systemName: "camera.fill").font(.system(size: 9)).foregroundStyle(.white) }
                         }
+                        .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                        .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
                     }
                     .annotationTitles(.hidden)
                 }
@@ -97,34 +103,22 @@ struct MapScreen: View {
                 }
             }
             ForEach(m.help.open) { h in
-                Annotation(h.typeName ?? h.kind.name, coordinate: h.coord) {
-                    Image(systemName: "sos").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
-                        .frame(width: 30, height: 30).background(h.kind.color, in: .circle).overlay(Circle().stroke(.white, lineWidth: 2))
-                        .onTapGesture { m.tab = .help; m.openHelpId = h.id }
-                }
-                .annotationTitles(.hidden)
+                Marker(h.typeName ?? h.kind.name, systemImage: "sos", coordinate: h.coord)
+                    .tint(h.kind.color)
+                    .tag(-h.id)
             }
             if let p = r.point?.item.coord {
                 Marker(r.point?.item.name ?? "", systemImage: "mappin", coordinate: p).tint(Color.radar)
             }
-            if let f = loc.fix {
-                if loc.driving || r.nav {
-                    Annotation("", coordinate: f.coord) {
-                        Image("Pyramid").resizable().scaledToFit().frame(width: 40, height: 40)
-                            .rotationEffect(.degrees(loc.heading - camHeading))
-                            .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
-                    }
-                } else {
-                    UserAnnotation()
-                }
-            } else {
-                UserAnnotation()
-            }
+            UserAnnotation()
         }
         .mapStyle(mapStyle)
         .mapControls { MapScaleView(scope: mapScope) }
+        .safeAreaPadding(.top, 70)
+        .safeAreaPadding(.bottom, r.route != nil || r.point != nil ? 230 : 128)
         .mapScope(mapScope)
         .onMapCameraChange(frequency: .onEnd) { ctx in
+            if r.follow && !position.followsUserLocation && position.positionedByUser { r.follow = false }
             camHeading = ctx.camera.heading
             camDistance = ctx.camera.distance
             r.setVisible(ctx.region)
@@ -133,7 +127,6 @@ struct MapScreen: View {
             camHeading = ctx.camera.heading
             if r.pickMode { r.pickCenter = ctx.region.center }
         }
-        .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { _ in if r.follow { r.follow = false } })
         .ignoresSafeArea(edges: .top)
     }
 
@@ -145,26 +138,25 @@ struct MapScreen: View {
         }
     }
 
-    private func follow(_ f: Fix?) {
-        guard let f, r.follow, !r.pickMode else { return }
-        let moving = loc.driving || r.nav
-        let dist: Double = moving ? max(500, min(1600, 500 + f.speed * 45)) : min(camDistance, 2500)
-        let heading = s.courseUp && moving ? loc.heading : (moving ? 0 : camHeading)
-        let pitch: Double = s.view3d && moving ? 55 : 0
-        let center = moving ? Geo.offset(f.coord, meters: dist * 0.18, bearing: loc.heading) : f.coord
-        withAnimation(.linear(duration: 0.9)) {
-            position = .camera(MapCamera(centerCoordinate: center, distance: dist, heading: heading, pitch: pitch))
-        }
-    }
-
     private func recenter() {
         if let t = r.focusTarget {
             withAnimation(.smooth) { position = .camera(MapCamera(centerCoordinate: t, distance: 1800, heading: 0, pitch: 0)) }
             r.focusTarget = nil
             return
         }
-        if let f = loc.fix { r.follow = true; follow(f) }
-        else { withAnimation { position = .userLocation(followsHeading: false, fallback: .automatic) } }
+        r.follow = true
+        let moving = loc.driving || r.nav
+        if moving, s.view3d, let f = loc.fix {
+            withAnimation(.smooth(duration: 0.6)) {
+                position = .camera(MapCamera(centerCoordinate: f.coord, distance: max(600, min(1400, 600 + f.speed * 40)), heading: s.courseUp ? loc.heading : 0, pitch: 50))
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(650))
+                if r.follow { position = .userLocation(followsHeading: s.courseUp, fallback: .automatic) }
+            }
+        } else {
+            withAnimation(.smooth(duration: 0.5)) { position = .userLocation(followsHeading: moving && s.courseUp, fallback: .automatic) }
+        }
     }
 
     private func fitRoute() {
@@ -196,8 +188,8 @@ struct MapScreen: View {
                     rightColumn
                 }
                 .padding(.trailing, 12)
-                .frame(maxHeight: .infinity, alignment: .center)
-                .offset(y: geo.size.height * 0.06)
+                .padding(.top, r.nav ? 150 : 70)
+                .frame(maxHeight: .infinity, alignment: .top)
 
                 VStack(spacing: 10) {
                     Spacer()
@@ -264,23 +256,53 @@ struct MapScreen: View {
     }
 
     private var rightColumn: some View {
-        GlassEffectContainer(spacing: 10) {
-            VStack(spacing: 10) {
-                GlassCircleButton(icon: "square.3.layers.3d", size: 48) { r.showLayers = true }
-                GlassCircleButton(icon: "antenna.radiowaves.left.and.right", tint: .radar, size: 48, badge: m.near.unheard) { m.near.open = true }
-                GlassCircleButton(icon: s.voice ? "speaker.wave.2.fill" : "speaker.slash.fill", size: 48) {
+        VStack(spacing: 12) {
+            VStack(spacing: 0) {
+                mapButton("map", "Слои карты") { r.showLayers = true }
+                Divider().frame(width: 28)
+                mapButton(s.voice ? "speaker.wave.2.fill" : "speaker.slash.fill", s.voice ? "Выключить голос" : "Включить голос") {
                     s.voice.toggle()
-                    m.show(s.voice ? "Голосовые подсказки включены" : "Голос выключен", icon: s.voice ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    m.show(s.voice ? "Голос Милены включён" : "Голос выключен", icon: s.voice ? "speaker.wave.2.fill" : "speaker.slash.fill")
                 }
-                if abs(camHeading) > 2 && !r.follow {
-                    GlassCircleButton(icon: "location.north.line.fill", size: 48) {
-                        withAnimation { position = .camera(MapCamera(centerCoordinate: r.mapCenter ?? Demo.home, distance: camDistance, heading: 0, pitch: 0)) }
-                    }
-                    .rotationEffect(.degrees(-camHeading))
-                }
-                GlassCircleButton(icon: r.follow ? "location.fill" : "location", tint: r.follow ? .blue : nil, size: 48) { r.recenter() }
+                Divider().frame(width: 28)
+                mapButton(r.follow ? (loc.driving && s.courseUp ? "location.north.line.fill" : "location.fill") : "location", "Моё местоположение", tint: r.follow ? .blue : nil) { r.recenter() }
             }
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+            if abs(camHeading) > 2 && !r.follow {
+                Button {
+                    withAnimation { position = .camera(MapCamera(centerCoordinate: r.mapCenter ?? Demo.home, distance: camDistance, heading: 0, pitch: 0)) }
+                } label: {
+                    Image(systemName: "location.north.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(.red)
+                        .rotationEffect(.degrees(-camHeading)).frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("Повернуть карту на север")
+            }
+            Button { Haptic.light(); m.near.open = true } label: {
+                Image(systemName: "antenna.radiowaves.left.and.right").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.radar)
+                    .frame(width: 44, height: 44).contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .overlay(alignment: .topTrailing) {
+                if m.near.unheard > 0 {
+                    Text("\(m.near.unheard)").font(.caption2.bold()).foregroundStyle(.white).padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17)
+                        .background(Color.radar, in: .capsule).offset(x: 3, y: -3)
+                }
+            }
+            .accessibilityLabel("Авторация — рация водителей")
         }
+        .animation(.snappy, value: r.follow)
+    }
+
+    private func mapButton(_ icon: String, _ label: String, tint: Color? = nil, _ a: @escaping () -> Void) -> some View {
+        Button { Haptic.light(); a() } label: {
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(tint ?? .primary)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private var bottomRow: some View {

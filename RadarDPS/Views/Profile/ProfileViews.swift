@@ -61,42 +61,45 @@ struct ProfileTab: View {
 
     private var header: some View {
         VStack(spacing: 14) {
-            HStack(spacing: 14) {
-                Avatar(id: m.me?.id, name: m.me?.name ?? "?", size: 72)
-                    .overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 3))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(m.me?.name ?? "").font(.title2.bold()).lineLimit(1)
-                    if let u = m.me?.username, !u.isEmpty { Text("@" + u).font(.subheadline).opacity(0.85) }
-                    HStack(spacing: 6) {
-                        if m.me?.isAdmin == true { badge("Админ", "crown.fill") }
-                        else if m.me?.isMod == true { badge("Модератор", "shield.fill") }
-                        if let r = m.me?.rating, (m.me?.ratingCnt ?? 0) > 0 { badge(String(format: "%.1f", r), "star.fill") }
-                    }
+            VStack(spacing: 8) {
+                Avatar(id: m.me?.id, name: m.me?.name ?? "?", size: 92)
+                    .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 4))
+                    .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+                Text(m.me?.name ?? "").font(.title2.bold()).lineLimit(1)
+                HStack(spacing: 6) {
+                    if let u = m.me?.username, !u.isEmpty { Text("@" + u).font(.subheadline).foregroundStyle(.secondary) }
+                    if m.me?.isAdmin == true { badge("Админ", "crown.fill", .orange) }
+                    else if m.me?.isMod == true { badge("Модератор", "shield.fill", .blue) }
                 }
-                Spacer(minLength: 0)
             }
+            .padding(.top, 8)
             HStack(spacing: 0) {
-                stat("\(m.me?.reports ?? 0)", "отметок")
-                Rectangle().fill(.white.opacity(0.3)).frame(width: 1, height: 28)
-                stat("\(m.me?.confirms ?? 0)", "подтвердили")
-                Rectangle().fill(.white.opacity(0.3)).frame(width: 1, height: 28)
-                stat("\(m.me?.helps ?? 0)", "помогли")
+                stat("\(m.me?.reports ?? 0)", "отметок", "mappin.and.ellipse", .radar)
+                Divider().frame(height: 36)
+                stat("\(m.me?.confirms ?? 0)", "подтверждений", "checkmark.seal.fill", .green)
+                Divider().frame(height: 36)
+                stat(m.me?.rating.map { (m.me?.ratingCnt ?? 0) > 0 ? String(format: "%.1f", $0) : "—" } ?? "—", "рейтинг", "star.fill", .orange)
             }
-            .padding(.vertical, 10)
-            .background(.white.opacity(0.14), in: .rect(cornerRadius: 16))
+            .padding(.vertical, 12)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
         }
-        .foregroundStyle(.white)
-        .padding(18)
-        .background(LinearGradient(colors: [Color.radar, Color.radarDeep], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 28))
-        .shadow(color: Color.radar.opacity(0.25), radius: 16, y: 8)
     }
 
-    private func badge(_ t: String, _ i: String) -> some View {
-        Label(t, systemImage: i).font(.caption.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4).background(.white.opacity(0.2), in: .capsule)
+    private func badge(_ t: String, _ i: String, _ c: Color) -> some View {
+        Label(t, systemImage: i).font(.caption.weight(.semibold)).foregroundStyle(c)
+            .padding(.horizontal, 8).padding(.vertical, 3).background(c.opacity(0.14), in: .capsule)
     }
 
-    private func stat(_ v: String, _ l: String) -> some View {
-        VStack(spacing: 1) { Text(v).font(.title3.bold()).monospacedDigit(); Text(l).font(.caption2).opacity(0.85) }.frame(maxWidth: .infinity)
+    private func stat(_ v: String, _ l: String, _ icon: String, _ c: Color) -> some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(c)
+                Text(v).font(.title3.bold()).monospacedDigit()
+            }
+            Text(l).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private var quickGrid: some View {
